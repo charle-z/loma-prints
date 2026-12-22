@@ -14,6 +14,14 @@ Se vende un afiche por pedido. La tienda muestra las unidades disponibles y calc
 
 Al recargar la pestaña antes de confirmar se recuperan producto y borrador de entrega durante 15 minutos. Por seguridad hay que ingresar de nuevo la tarjeta. Después de confirmar se guarda únicamente la selección y la clave aleatoria de recuperación en la pestaña. Si se pierde la respuesta, consultar el estado evita volver a cobrar. Cerrar la pestaña puede perder esa clave.
 
+## Fotografías de Cali
+
+La edición reúne tres fotografías reales. Las copias para web conservan la proporción del original, se redujeron a 864 px de ancho y se convirtieron a WebP. Las miniaturas pueden mostrar solo parte del encuadre. Cada fotografía y su versión web conservan su licencia individual. La compra es una simulación.
+
+- [San Antonio · Mario Carvajal](https://commons.wikimedia.org/wiki/File:San_Antonio_Church.jpg) · [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/)
+- [Río Cali · Melissa Marin](https://commons.wikimedia.org/wiki/File:Puente_Ortiz_y_el_rio_Cali.jpg) · [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/)
+- [Farallones · Juan David Corrales Aguilar](https://commons.wikimedia.org/wiki/File:Farallones_de_cali_Vista_Monta%C3%B1as.jpg) · [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
+
 ## Instalar y verificar sin credenciales
 
 Usa Node.js 22.13 o superior, npm y Java 17 o superior. Se probó con Node.js 22 y JDK 25. Descarga [DynamoDB Local](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DynamoDBLocal.DownloadingAndRunning.html), verifica la suma publicada y extrae el JAR y su directorio de bibliotecas juntos en `.local/db`. Para utilizar otra carpeta define `DYNAMO_LOCAL` con su ruta absoluta. Si Java no está en PATH configura `JAVA_HOME`.

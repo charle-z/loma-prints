@@ -162,14 +162,18 @@ export default function App() {
       </header>
       <main>
         <section className="pliego" aria-label="Lámina seleccionada">
-          <img
-            className="poster"
-            key={art.id}
-            src={'/' + art.id + '.svg'}
-            alt={'Afiche de ' + art.name + ' en Cali'}
-            width="320"
-            height="427"
-          />
+          <figure className="poster" key={art.id}>
+            <img
+              src={'/' + art.id + '.webp'}
+              alt={art.caption}
+              fetchPriority="high"
+              width="864"
+              height="648"
+            />
+            <figcaption>
+              <b>Cali</b> <em>{art.name}</em>
+            </figcaption>
+          </figure>
           <small>0{posters.indexOf(art) + 1} / 03</small>
         </section>
         <section className="description">
@@ -184,14 +188,14 @@ export default function App() {
                   dispatch(choose(x.id))
                 }}
               >
-                <img src={'/' + x.id + '.svg'} alt="" width="32" height="43" />
+                <img src={'/' + x.id + '.webp'} alt="" width="36" height="30" />
               </button>
             ))}
           </div>
-          <small>Cali en tres tintas</small>
+          <small>Cali en tres fotos</small>
           <h1>{art.name}</h1>
           <p>{art.caption}</p>
-          <p className="spec">30 × 40 cm · Papel mate de 250 g · Sin marco</p>
+          <p className="spec">40 × 30 cm · Papel mate de 250 g · Sin marco</p>
           {error && step !== 'summary' && <p role="alert">{error}</p>}
           {p ? (
             <>
@@ -219,6 +223,17 @@ export default function App() {
           )}
         </section>
       </main>
+      <footer>
+        Fotografía de{' '}
+        <a href={art.source} rel="noreferrer" target="_blank">
+          {art.author}
+        </a>{' '}
+        ·{' '}
+        <a href={art.terms} rel="noreferrer" target="_blank">
+          {art.license}
+        </a>{' '}
+        · Versión web reducida
+      </footer>
       {step === 'form' && p && data && (
         <Sheet step={step} key={step} close={() => home()}>
           <Fields
@@ -237,7 +252,7 @@ export default function App() {
         <Sheet step={step} key={step} close={() => home()}>
           <h2 id="heading">Revisa tu compra</h2>
           <div className="thumb">
-            <img width="70" height="93" src={'/' + art.id + '.svg'} alt="" />
+            <img width="70" height="52" src={'/' + art.id + '.webp'} alt="" />
             <p>
               <b>{art.name}</b>
               <br />

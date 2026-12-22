@@ -2,17 +2,29 @@ export const posters = [
   {
     id: 'colina',
     name: 'San Antonio',
-    caption: 'El sol baja por la colina y las fachadas se tiñen de naranja.',
+    caption: 'La capilla de San Antonio, vista desde la colina.',
+    author: 'Mario Carvajal',
+    source: 'https://commons.wikimedia.org/wiki/File:San_Antonio_Church.jpg',
+    license: 'CC BY 2.0',
+    terms: 'https://creativecommons.org/licenses/by/2.0/',
   },
   {
     id: 'rio',
     name: 'Río Cali',
-    caption: 'Las luces del centro se alargan en el río al anochecer.',
+    caption: 'El puente Ortiz sobre el río y La Ermita al fondo.',
+    author: 'Melissa Marin',
+    source: 'https://commons.wikimedia.org/wiki/File:Puente_Ortiz_y_el_rio_Cali.jpg',
+    license: 'CC BY-SA 3.0',
+    terms: 'https://creativecommons.org/licenses/by-sa/3.0/',
   },
   {
     id: 'cumbre',
     name: 'Farallones',
-    caption: 'La neblina deja asomar las primeras cumbres del día.',
+    caption: 'La neblina cubre el bosque de los Farallones de Cali.',
+    author: 'Juan David Corrales Aguilar',
+    source: 'https://commons.wikimedia.org/wiki/File:Farallones_de_cali_Vista_Monta%C3%B1as.jpg',
+    license: 'CC BY-SA 4.0',
+    terms: 'https://creativecommons.org/licenses/by-sa/4.0/',
   },
 ] as const
 export type Product = { id: string; price: number; stock: number; fee: number; shipping: number }
