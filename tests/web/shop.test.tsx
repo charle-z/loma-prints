@@ -243,6 +243,21 @@ it.each([
   { cvc: 'xx' },
   { card_holder: '' },
 ])('validates %p', (diff) => expect(validate({ ...sample, ...diff })).toBeTruthy())
+it('keeps the key until the server confirms that no order was created', async () => {
+  jest.useFakeTimers()
+  remember({ step: 'sending', item: 'rio', key: 'lost' })
+  gateway
+    .mockResolvedValueOnce(reply({ code: 'MISSING' }, 404))
+    .mockResolvedValueOnce(reply({ code: 'CLOSED' }, 409))
+  open()
+  await act(() => jest.advanceTimersByTimeAsync(1000))
+  expect(sessionStorage.getItem('loma.v1')).toContain('lost')
+  await act(() => jest.advanceTimersByTimeAsync(1100))
+  expect(screen.getByRole('alert')).toHaveTextContent('No se creó el pedido')
+  expect(screen.getByRole('heading')).toHaveTextContent('Río Cali')
+  expect(sessionStorage.length).toBe(0)
+  expect(fetcher.mock.calls.some(([url]) => url.endsWith('/transactions'))).toBe(false)
+})
 it('lets users request another status after bounded polling', async () => {
   jest.useFakeTimers()
   remember({ step: 'status', key: 'test', item: 'colina' })

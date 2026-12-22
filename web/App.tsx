@@ -120,17 +120,27 @@ function Shop() {
   useEffect(() => {
     if (step !== 'status' || !key || result !== 'PENDING') return
     let stopped = false,
+      missing = false,
       timer: ReturnType<typeof setTimeout>,
       n = 0
     async function poll() {
       check(true)
       try {
-        const info = await transact(key!)
+        const info = await transact(key!, missing ? { closeIfMissing: true } : {})
         if (stopped) return
         dispatch(status(info))
         if (info.status !== 'PENDING') return
-      } catch {
+      } catch (e) {
         if (stopped) return
+        if (!known && e instanceof Error && e.message === 'CLOSED') {
+          lock.current = false
+          check(false)
+          dispatch(choose(item))
+          show('No se creó el pedido. Puedes volver a intentarlo.')
+          reset((n) => n + 1)
+          return
+        }
+        missing = !known && e instanceof Error && e.message === 'MISSING'
       }
       if (++n < 5) timer = setTimeout(poll, Math.min(8000, 2000 * n))
       else check(false)
@@ -140,7 +150,7 @@ function Shop() {
       stopped = true
       clearTimeout(timer)
     }
-  }, [step, key, result, dispatch, attempt, known])
+  }, [step, key, result, dispatch, attempt, known, item])
   function home(message = '') {
     lock.current = false
     setOrder(undefined)
@@ -206,7 +216,7 @@ function Shop() {
                 aria-pressed={art.id === x.id}
                 aria-label={x.name}
                 onClick={() => {
-                  show('')
+                  if (data) show('')
                   if (preview) browse(x.id)
                   else dispatch(choose(x.id))
                 }}
@@ -342,7 +352,7 @@ function Shop() {
                 ? 'Conservamos tu intento. No vuelvas a pagar mientras lo verificamos.'
                 : result === 'APPROVED'
                   ? 'Tu afiche quedó reservado. La entrega es de prueba.'
-                  : 'El afiche sigue disponible. Si quieres, prueba con otra tarjeta de ejemplo.',
+                  : 'Liberamos tu reserva. Puedes consultar la disponibilidad en la tienda.',
             )}
           </p>
           {result === 'PENDING' ? (
