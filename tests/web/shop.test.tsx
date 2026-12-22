@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { Provider } from 'react-redux'
 import App from '../../web/App'
 import { makeStore, draft, remember } from '../../web/store'
@@ -78,6 +78,23 @@ const summary = async () => {
   await click('Revisar compra')
   await screen.findByText('Revisa tu compra')
 }
+it('switches languages mid-purchase without losing the entered delivery details or submitting twice', async () => {
+  await form()
+  fields()
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'English' }))
+  expect(document.documentElement.lang).toBe('en')
+  expect(screen.getByLabelText(/Card number/)).toHaveValue('4242 4242 4242 4242')
+  expect(screen.getByLabelText('City')).toHaveValue('Cali')
+  await click('Review order')
+  await screen.findByText('Review your order')
+  await click('Pay $52,000')
+  await screen.findByText('Payment approved')
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Español' }))
+  expect(screen.getByText('Pago aprobado')).toBeVisible()
+  expect(gateway).toHaveBeenCalledTimes(1)
+  await click('Volver a la tienda')
+  await screen.findByText('1 disponible')
+})
 it('selects each print and dismisses the form', async () => {
   open()
   await click('Río Cali')
@@ -85,7 +102,16 @@ it('selects each print and dismisses the form', async () => {
   await click('Farallones')
   await click(/Pagar con tarjeta/)
   await click('Cerrar')
-  await screen.findByText('1 disponibles')
+  await screen.findByText('1 disponible')
+})
+it('never preserves a card accidentally entered as an address', async () => {
+  await form()
+  fields()
+  type('address', '4242 4242 4242 4242')
+  expect(JSON.stringify(sessionStorage)).not.toContain('4242')
+  await click('Revisar compra')
+  expect(await screen.findByRole('alert')).toHaveTextContent('entrega')
+  expect(gateway).not.toHaveBeenCalled()
 })
 it('validates, edits and exits a review', async () => {
   await form()
@@ -99,7 +125,7 @@ it('validates, edits and exits a review', async () => {
   expect(await screen.findByDisplayValue('Cali')).toBeVisible()
   expect(screen.getByLabelText(/Número/)).toHaveValue('')
   fireEvent(document.querySelector('dialog')!, new Event('cancel', { cancelable: true }))
-  await screen.findByText('1 disponibles')
+  await screen.findByText('1 disponible')
 })
 it('review to payment clears draft, preserves receipt access and sends no raw card', async () => {
   await summary()
@@ -109,7 +135,7 @@ it('review to payment clears draft, preserves receipt access and sends no raw ca
   expect(gateway).toHaveBeenCalledTimes(1)
   expect(JSON.stringify(sessionStorage)).not.toMatch(/@|Calle|tok_/)
   await click('Volver a la tienda')
-  await screen.findByText('1 disponibles')
+  await screen.findByText('1 disponible')
   expect(sessionStorage.length).toBe(0)
 })
 it('reconciles an uncertain response by key after reload', async () => {
@@ -129,13 +155,13 @@ it.each(['SOLD_OUT', 'CHANGED'])('stops on %s', async (code) => {
   await summary()
   await click(/Pagar \$/)
   expect(await screen.findByRole('alert')).toHaveTextContent(/disponibilidad/)
-  await screen.findByText('1 disponibles')
+  await screen.findByText('1 disponible')
 })
 it('handles a missing policy and retrying unavailable catalog', async () => {
   fetcher.mockRejectedValueOnce(Error('offline'))
   open()
   await click('Volver a consultar')
-  await screen.findByText('1 disponibles')
+  await screen.findByText('1 disponible')
   fetcher.mockRejectedValueOnce(Error('offline'))
   await click(/Pagar con tarjeta/)
   expect(await screen.findByRole('alert')).toHaveTextContent('documentos')

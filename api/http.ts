@@ -47,19 +47,29 @@ export async function application(service: CheckoutService, publicKey: string, s
     helmet({
       contentSecurityPolicy: {
         directives: {
-          defaultSrc: ["'self'"],
+          defaultSrc: ["'none'"],
+          imgSrc: ["'self'", 'data:'],
+          fontSrc: ["'self'"],
+          frameSrc: ["'none'"],
+          workerSrc: ["'none'"],
+          scriptSrcAttr: ["'none'"],
+          styleSrcAttr: ["'none'"],
           styleSrc: ["'self'"],
           scriptSrc: ["'self'"],
           connectSrc: ["'self'", new URL(baseURL).origin],
           objectSrc: ["'none'"],
           frameAncestors: ["'none'"],
-          formAction: ["'self'"],
+          formAction: ["'none'"],
           baseUri: ["'none'"],
-          upgradeInsecureRequests: null,
+          upgradeInsecureRequests: process.env.AWS_LAMBDA_FUNCTION_NAME ? [] : null,
         },
       },
     }),
   )
+  app.use((_req: unknown, res: import('express').Response, next: () => void) => {
+    res.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()')
+    next()
+  })
   app.use('/api', (_req: unknown, res: import('express').Response, next: () => void) => {
     res.set('Cache-Control', 'no-store')
     next()

@@ -1,0 +1,148 @@
+import { createContext, useContext, useState, useEffect, ReactNode } from 'react'
+const english = new Map<string, string>([
+  ['Compra de prueba', 'Test purchase'],
+  ['Cerrar', 'Close'],
+  ['1 afiche', '1 print'],
+  ['Tarifa base', 'Base fee'],
+  ['Envío nacional', 'Shipping in Colombia'],
+  ['Total COP', 'Total in COP'],
+  ['Pago aprobado', 'Payment approved'],
+  ['Pago rechazado', 'Payment declined'],
+  ['El pago no se completó', 'Payment unsuccessful'],
+  ['Pago anulado', 'Payment voided'],
+  ['Estamos confirmando tu pago', 'Confirming your payment'],
+  ['Tu pago está en revisión', 'Your payment is under review'],
+  ['No pudimos actualizar la disponibilidad.', 'We couldn’t refresh the stock.'],
+  [
+    'Habilita el almacenamiento de esta pestaña antes de pagar.',
+    'Allow this tab to store your progress before paying.',
+  ],
+  [
+    'Revisa los datos de la compra antes de volver a intentar.',
+    'Check your order details and try again.',
+  ],
+  [
+    'Cambió la disponibilidad o el precio. Revisa el producto antes de continuar.',
+    'The price or availability changed. Review the print before continuing.',
+  ],
+  ['Fotografía de Cali', 'Photo prints from Cali'],
+  ['Elige la fotografía', 'Choose a print'],
+  ['Foto de', 'Photo by'],
+  [
+    'La capilla de San Antonio, vista desde la colina.',
+    'San Antonio Chapel, seen from the hill.',
+  ],
+  ['El puente Ortiz con La Ermita al fondo.', 'Ortiz Bridge with La Ermita in the distance.'],
+  ['El bosque de los Farallones entre la neblina.', 'Mist in the forests of the Farallones.'],
+  ['Papel mate de 250 g · Sin marco', '250 gsm matte paper · Unframed'],
+  ['Agotado', 'Sold out'],
+  ['1 disponible', '1 left'],
+  [' disponibles', ' left'],
+  ['Pagar con tarjeta de crédito', 'Pay by credit card'],
+  ['Compra de prueba, sin cobros reales.', 'Test purchase. You won’t be charged.'],
+  ['Volver a consultar', 'Try again'],
+  ['Consultando existencias…', 'Checking stock…'],
+  ['Las fotos se muestran en tamaño reducido.', 'Photos are displayed at a smaller size.'],
+  ['Créditos tipográficos', 'Font credits'],
+  ['Revisa tu compra', 'Review your order'],
+  ['Una cuota', 'One payment'],
+  [' cuotas', ' installments'],
+  ['Entrega a', 'Ship to'],
+  ['Pagar', 'Pay'],
+  ['Cambiar datos', 'Edit details'],
+  ['Referencia', 'Reference'],
+  [
+    'Conservamos tu intento. No vuelvas a pagar mientras lo verificamos.',
+    'We saved your payment attempt. Please don’t pay again while we check it.',
+  ],
+  [
+    'Tu afiche quedó reservado. La entrega es de prueba.',
+    'Your print is reserved. This is a simulated delivery.',
+  ],
+  [
+    'El afiche sigue disponible. Si quieres, prueba con otra tarjeta de ejemplo.',
+    'The print is still available. You can try a different test card.',
+  ],
+  ['Pendiente de conciliación', 'Awaiting review'],
+  ['Consultando…', 'Checking…'],
+  ['Consultar estado', 'Check status'],
+  ['Volver a la tienda', 'Back to the shop'],
+  [
+    'No cargaron los documentos. Cierra y vuelve a abrir el formulario.',
+    'We couldn’t load the terms. Close and reopen the form.',
+  ],
+  ['Revisa los datos de entrega.', 'Check the shipping details.'],
+  [
+    'No pudimos validar la tarjeta. Verifica los datos de prueba y vuelve a intentar.',
+    'We couldn’t verify this card. Check the test details and try again.',
+  ],
+  ['Pago y envío', 'Payment and shipping'],
+  [
+    'Usa los números de ejemplo y una dirección ficticia.',
+    'Use a test card and a fictional address in Colombia.',
+  ],
+  ['Ver tarjetas de prueba', 'View test cards'],
+  ['Aprobada', 'Approved'],
+  ['Rechazada', 'Declined'],
+  [
+    'permite probar la detección. El entorno puede rechazarla al validar.',
+    'only tests card detection. The sandbox may decline it.',
+  ],
+  [
+    'Usa una fecha futura y tres dígitos de seguridad.',
+    'Use a future expiration date and a three-digit security code.',
+  ],
+  ['Tarjeta de crédito', 'Credit card'],
+  ['Número de tarjeta', 'Card number'],
+  ['Vence', 'Expires'],
+  ['MM/AA', 'MM/YY'],
+  ['Nombre en la tarjeta', 'Name on card'],
+  ['Cuotas', 'Installments'],
+  ['Envío en Colombia', 'Shipping within Colombia'],
+  ['Nombre de quien recibe', 'Recipient’s name'],
+  ['Correo electrónico', 'Email address'],
+  ['Ciudad', 'City'],
+  ['Dirección de entrega', 'Street address'],
+  ['Autorizo el ', 'I consent to the '],
+  ['Acepto los ', 'I accept the '],
+  ['tratamiento de datos personales', 'processing of my personal data'],
+  ['términos del servicio', 'terms of service'],
+  ['Validando tarjeta…', 'Checking card…'],
+  ['Revisar compra', 'Review order'],
+  ['Revisa el número de la tarjeta.', 'Check your card number.'],
+  [
+    'Usa solo las tarjetas de prueba que se indican aquí.',
+    'Use one of the test cards listed here.',
+  ],
+  ['Revisa la fecha de vencimiento.', 'Check the expiration date.'],
+  ['El código de seguridad tiene tres dígitos.', 'Enter a three-digit security code.'],
+  ['Escribe el nombre del titular.', 'Enter the name on the card.'],
+])
+const Locale = createContext({ en: false, t: (text: string) => text, change: () => {} })
+export const useLocale = () => useContext(Locale)
+export function Language({ children }: { children: ReactNode }) {
+  const [en, set] = useState(() => new URLSearchParams(location.search).get('lang') === 'en')
+  useEffect(() => {
+    document.documentElement.lang = en ? 'en' : 'es-CO'
+    document.title = en ? 'Loma · Cali photo prints' : 'Loma · Fotografías de Cali'
+  }, [en])
+  function change() {
+    history.replaceState(null, '', location.pathname + (en ? '' : '?lang=en'))
+    set(!en)
+  }
+  return (
+    <Locale.Provider
+      value={{ en, change, t: (text) => (en ? (english.get(text) ?? text) : text) }}
+    >
+      {children}
+    </Locale.Provider>
+  )
+}
+export function Switch() {
+  const { en, change } = useLocale()
+  return (
+    <button type="button" className="language" lang={en ? 'es' : 'en'} onClick={change}>
+      {en ? 'Español' : 'English'}
+    </button>
+  )
+}

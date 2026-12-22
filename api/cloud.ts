@@ -12,7 +12,11 @@ async function initialize() {
   const keys = credentials(JSON.parse(Parameter.Value))
   const service = new CheckoutService(new Inventory(), new Sandbox(keys))
   const app = await application(service, keys.publicKey, 'site')
-  const api = serverless({ app: app.getHttpAdapter().getInstance(), respondWithErrors: false })
+  const api = serverless({
+    app: app.getHttpAdapter().getInstance(),
+    respondWithErrors: false,
+    binarySettings: { contentTypes: ['image/*', 'font/*', 'application/font-woff'] },
+  })
   return { api, service }
 }
 let cached: ReturnType<typeof initialize> | undefined
