@@ -142,7 +142,7 @@ export class CheckoutService {
   }
   async refresh(pk: string) {
     const o = await this.store.read(pk)
-    if (!o || o === 'CLOSED' || o.status !== 'PENDING' || !o.due || o.due > Date.now()) return o
+    if (typeof o !== 'object' || o.status !== 'PENDING' || !o.due || o.due > Date.now()) return o
     return this.apply(o, o.remote ? await this.payments.lookup(o.remote) : null)
   }
   private async apply(o: Order, p: Payment | null) {
@@ -170,6 +170,17 @@ export class CheckoutService {
   }
   async reconcile() {
     const ids = await this.store.due(Date.now())
-    for (const pk of ids) await this.refresh(pk)
+    if (!ids.length) return
+    let failed = 0
+    for (const pk of ids) {
+      try {
+        await this.refresh(pk)
+      } catch {
+        failed++
+      }
+    }
+    const summary = JSON.stringify({ event: 'reconcile', selected: ids.length, failed })
+    if (failed) console.warn(summary)
+    else console.info(summary)
   }
 }
