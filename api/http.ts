@@ -8,12 +8,14 @@ import {
   HttpException,
   Module,
   Post,
+  Res,
 } from '@nestjs/common'
 import { NestFactory } from '@nestjs/core'
 import { json, static as assets } from 'express'
 import helmet from 'helmet'
 import { CheckoutService, Failure } from './checkout'
-import { baseURL } from '../shared/checkout'
+import { baseURL } from './payments'
+import type { Response } from 'express'
 const errors = {
   MISSING: 404,
   INVALID: 400,
@@ -30,12 +32,21 @@ export async function application(service: CheckoutService, publicKey: string, s
   @Controller('api')
   class CheckoutController {
     @Get('products') async products() {
-      return { products: await service.store.catalog(), publicKey }
+      return { products: await service.store.catalog(), publicKey, baseURL }
+    }
+    @Get('fulfillment')
+    async fulfillment(@Headers('idempotency-key') key: string) {
+      return unwrap(await service.fulfillment(key))
     }
     @Post('transactions')
-    @HttpCode(202)
-    async submit(@Headers('idempotency-key') key: string, @Body() input: unknown) {
-      return unwrap(await service.pay(key, input))
+    async submit(
+      @Headers('idempotency-key') key: string,
+      @Body() input: unknown,
+      @Res({ passthrough: true }) res: Response,
+    ) {
+      const result = unwrap(await service.pay(key, input))
+      res.status(result.status === 'PENDING' || result.status === 'REVIEW' ? 202 : 200)
+      return result
     }
     @Post('transactions/status')
     @HttpCode(200)

@@ -1,38 +1,16 @@
-import { randomUUID, createHash } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { GetCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
-import { CheckoutService, Order, Payment, Payments } from '../../api/checkout'
+import { CheckoutService, Payments } from '../../api/checkout'
 import { Inventory, db, TableName } from '../../api/store'
 import { setup } from '../../api/seed'
-import { Checkout, total, posters } from '../../shared/checkout'
+import { total, posters } from '../../shared/checkout'
 import { application } from '../../api/http'
 import http from 'supertest'
-import { Sandbox, credentials } from '../../api/payments'
 import type { INestApplication } from '@nestjs/common'
-const input: Checkout = {
-  product: 'colina',
-  quoted: 5200000,
-  customer: {
-    name: 'Persona Demo',
-    email: 'demo@example.com',
-    address: 'Calle de prueba 123',
-    city: 'Cali',
-  },
-  token: 'tok_test_example',
-  acceptance: 'a'.repeat(20),
-  personal: 'b'.repeat(25),
-  installments: 1,
-}
-const payment = (o: Order, status: Payment['status'] = 'APPROVED'): Payment => ({
-  id: 'p1',
-  status,
-  currency: 'COP',
-  amount_in_cents: o.amount,
-  reference: o.reference,
-})
+import { input, payment, hashed } from './fixtures'
 const provider: jest.Mocked<Payments> = { charge: jest.fn(), lookup: jest.fn() }
 const dbStore = new Inventory(),
   service = new CheckoutService(dbStore, provider)
-const hashed = (k: string) => createHash('sha256').update(k).digest('hex')
 const record = async (k: string, sk: string) =>
   (await db.send(new GetCommand({ TableName, Key: { pk: hashed(k), sk } }))).Item
 const savedOrder = async (k: string) => {
@@ -68,14 +46,6 @@ afterAll(async () => {
   db.destroy()
   jest.restoreAllMocks()
 })
-it('rejects card numbers in customer data before any reservation', async () => {
-  const outcome = await service.pay(randomUUID(), {
-    ...input,
-    customer: { ...input.customer, address: '4111-1111-1111-1111' },
-  })
-  expect(outcome).toEqual({ ok: false, error: 'INVALID' })
-  expect(provider.charge).not.toHaveBeenCalled()
-})
 it('exposes the catalog without secrets and checks invalid requests', async () => {
   const api = http(app.getHttpServer())
   const res = await api.get('/api/products').expect(200)
@@ -85,23 +55,8 @@ it('exposes the catalog without secrets and checks invalid requests', async () =
   await api.post('/api/transactions').send(input).expect(400)
   await api.post('/api/transactions/status').set('Idempotency-Key', randomUUID()).expect(404)
   await api.post('/api/transactions/status').expect(400)
-})
-it.each([
-  { quoted: 1 },
-  { pan: 'test' },
-  { token: 'invalid' },
-  { customer: {} },
-  { installments: 0 },
-  { acceptance: '' },
-  { product: 'other' },
-])('refuses invalid or stale orders %p', async (change) => {
-  expect((await service.pay(randomUUID(), { ...input, ...change })).ok).toBe(false)
-  expect(provider.charge).not.toHaveBeenCalled()
-})
-it('rejects a removed item and propagates a store outage', async () => {
-  jest.spyOn(dbStore, 'catalog').mockResolvedValueOnce([]).mockRejectedValueOnce(Error('offline'))
-  expect(await service.pay(randomUUID(), input)).toMatchObject({ error: 'MISSING' })
-  await expect(service.pay(randomUUID(), input)).rejects.toThrow('offline')
+  await api.get('/api/fulfillment').expect(400)
+  await api.get('/api/fulfillment').set('Idempotency-Key', randomUUID()).expect(404)
 })
 it('handles concurrent claims for one unit, including the HTTP contract', async () => {
   const api = http(app.getHttpServer()),
@@ -110,8 +65,8 @@ it('handles concurrent claims for one unit, including the HTTP contract', async 
   const submit = (key: string) =>
     api.post('/api/transactions').set('Idempotency-Key', key).send(input)
   const orders = await Promise.all([submit(a), submit(b)])
-  expect(orders.map((x) => x.status).sort()).toEqual([202, 409])
-  const k = orders[0].status === 202 ? a : b
+  expect(orders.map((x) => x.status).sort()).toEqual([200, 409])
+  const k = orders[0].status === 200 ? a : b
   const result = await api.post('/api/transactions/status').set('Idempotency-Key', k).expect(200)
   expect(result.body.status).toBe('APPROVED')
   await api
@@ -121,6 +76,13 @@ it('handles concurrent claims for one unit, including the HTTP contract', async 
     .expect(200, result.body)
   expect(Object.keys(result.body).sort()).toEqual(['amount', 'product', 'reference', 'status'])
   expect((await submit(k)).body).toEqual(result.body)
+  await api
+    .get('/api/fulfillment')
+    .set('Idempotency-Key', k)
+    .expect(200, {
+      customerRecorded: true,
+      delivery: { reference: result.body.reference, product: 'colina', state: 'ASSIGNED' },
+    })
   expect(await record(k, 'delivery')).toMatchObject({ reference: result.body.reference })
   expect(await record(k, 'customer')).toMatchObject(input.customer)
   expect(await service.pay(k, { ...input, installments: 2 })).toMatchObject({ error: 'REUSED' })
@@ -137,6 +99,7 @@ it('closes only unused keys and refuses delayed submissions without touching inv
   expect(await record(k, 'payment')).toBeUndefined()
   await status().send({ closeIfMissing: true }).expect(409, { code: 'CLOSED' })
   await status().send({}).expect(409, { code: 'CLOSED' })
+  await api.get('/api/fulfillment').set('Idempotency-Key', k).expect(404, { code: 'MISSING' })
   await api
     .post('/api/transactions')
     .set('Idempotency-Key', k)
@@ -180,7 +143,12 @@ it.each([null, { currency: 'USD' }, { amount_in_cents: 10 }, { reference: 'wrong
 it('recovers after closing the browser and tolerates a duplicate status update', async () => {
   const k = randomUUID()
   provider.charge.mockImplementationOnce(async (o) => payment(o, 'PENDING'))
-  await service.pay(k, input)
+  const api = http(app.getHttpServer())
+  await api.post('/api/transactions').set('Idempotency-Key', k).send(input).expect(202)
+  await api
+    .get('/api/fulfillment')
+    .set('Idempotency-Key', k)
+    .expect(200, { customerRecorded: true, delivery: null })
   const o = await savedOrder(k)
   await service.check(k)
   expect(provider.lookup).not.toHaveBeenCalled()
@@ -211,36 +179,6 @@ it('expires a lost response to manual review and stops polling', async () => {
   )
   provider.lookup.mockResolvedValue(null)
   expect(await service.check(k)).toMatchObject({ value: { status: 'REVIEW' } })
-})
-it('signs requests, bounds failures, and never automatically retries a charge', async () => {
-  expect(() => credentials()).toThrow()
-  const keys = {
-    publicKey: 'pub_stagtest_demo',
-    secret: 'prv_stagtest_demo',
-    integrity: 'stagtest_integrity_demo',
-  }
-  const gateway = new Sandbox(keys)
-  const o: Order = {
-    pk: 'k',
-    reference: 'r',
-    status: 'PENDING',
-    product: 'colina',
-    amount: 500,
-    checks: 0,
-    fingerprint: 'f',
-  }
-  const send = jest
-    .spyOn(global, 'fetch')
-    .mockResolvedValueOnce(Response.json({ data: payment(o) }))
-    .mockResolvedValueOnce(new Response('', { status: 503 }))
-    .mockRejectedValueOnce(Error('offline'))
-  expect(await gateway.charge(o, input)).toEqual(payment(o))
-  expect(JSON.parse(String(send.mock.calls[0][1]?.body)).signature).toBe(
-    hashed('r500COP' + keys.integrity),
-  )
-  expect(await gateway.lookup('abc')).toBeNull()
-  expect(await gateway.charge(o, input)).toBeNull()
-  expect(send).toHaveBeenCalledTimes(3)
 })
 it('conserves every unit after each prefix of a mixed event history', async () => {
   const history = [

@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict')
 const { readFileSync, readdirSync } = require('node:fs')
 const { SSMClient } = require('@aws-sdk/client-ssm')
+process.env.SANDBOX_URL = 'https://sandbox.invalid/v1'
 const { handler } = require('../dist/api/cloud')
 SSMClient.prototype.send = async () => ({
   Parameter: {

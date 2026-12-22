@@ -1,0 +1,214 @@
+import { randomUUID } from 'node:crypto'
+import { CheckoutService, Order, Payments } from '../../api/checkout'
+import { Inventory, db } from '../../api/store'
+import { setup } from '../../api/seed'
+import { Sandbox, credentials } from '../../api/payments'
+import { input, payment, hashed } from './fixtures'
+const provider: jest.Mocked<Payments> = { charge: jest.fn(), lookup: jest.fn() }
+const dbStore = new Inventory(),
+  service = new CheckoutService(dbStore, provider)
+
+const print = { id: 'colina', price: 4200000, fee: 200000, shipping: 800000, stock: 1 }
+const mockDb = () => jest.spyOn(db, 'send').mockImplementation(async () => ({ Items: [print] }))
+const conditional = (name: string) => Object.assign(Error(name), { name })
+const conflict = Object.assign(conditional('TransactionCanceledException'), {
+  CancellationReasons: [{ Code: 'ConditionalCheckFailed' }],
+})
+beforeEach(() => {
+  jest.spyOn(console, 'info').mockImplementation(() => {})
+  jest.spyOn(console, 'warn').mockImplementation(() => {})
+  provider.charge.mockReset()
+  provider.lookup.mockReset()
+  mockDb()
+})
+afterEach(() => jest.restoreAllMocks())
+it('rejects card numbers in customer data before any reservation', async () => {
+  const outcome = await service.pay(randomUUID(), {
+    ...input,
+    customer: { ...input.customer, address: '4111.1111 1111-1111' },
+  })
+  expect(outcome).toEqual({ ok: false, error: 'INVALID' })
+  expect(provider.charge).not.toHaveBeenCalled()
+})
+it.each([
+  { quoted: 1 },
+  { pan: 'test' },
+  { token: 'invalid' },
+  { customer: {} },
+  { installments: 0 },
+  { acceptance: '' },
+  { product: 'other' },
+])('refuses invalid or stale orders %p', async (change) => {
+  expect((await service.pay(randomUUID(), { ...input, ...change })).ok).toBe(false)
+  expect(provider.charge).not.toHaveBeenCalled()
+})
+it('rejects a removed item and propagates a store outage', async () => {
+  jest.spyOn(dbStore, 'catalog').mockResolvedValueOnce([]).mockRejectedValueOnce(Error('offline'))
+  expect(await service.pay(randomUUID(), input)).toMatchObject({ error: 'MISSING' })
+  await expect(service.pay(randomUUID(), input)).rejects.toThrow('offline')
+})
+it('signs requests, bounds failures, and never automatically retries a charge', async () => {
+  expect(() => credentials({})).toThrow()
+  const keys = {
+    publicKey: 'pub_stagtest_demo',
+    secret: 'prv_stagtest_demo',
+    integrity: 'stagtest_integrity_demo',
+  }
+  const gateway = new Sandbox(keys)
+  const o: Order = {
+    pk: 'k',
+    reference: 'r',
+    status: 'PENDING',
+    product: 'colina',
+    amount: 500,
+    checks: 0,
+    fingerprint: 'f',
+  }
+  const send = jest
+    .spyOn(global, 'fetch')
+    .mockResolvedValueOnce(Response.json({ data: payment(o) }))
+    .mockResolvedValueOnce(new Response('', { status: 503 }))
+    .mockRejectedValueOnce(Error('offline'))
+  expect(await gateway.charge(o, input)).toEqual(payment(o))
+  expect(JSON.parse(String(send.mock.calls[0][1]?.body)).signature).toBe(
+    hashed('r500COP' + keys.integrity),
+  )
+  expect(await gateway.lookup('abc')).toBeNull()
+  expect(await gateway.charge(o, input)).toBeNull()
+  expect(send).toHaveBeenCalledTimes(3)
+  const transport = Object.assign(new TypeError('offline'), {
+    cause: Object.assign(new Error(), { code: 'ECONNRESET' }),
+  })
+  send
+    .mockResolvedValueOnce(Response.json({ data: { status: 'APPROVED' } }))
+    .mockRejectedValueOnce(conditional('TimeoutError'))
+    .mockRejectedValueOnce(transport)
+  for (const kind of ['contract', 'timeout', 'transport']) {
+    expect(await gateway.lookup('abc')).toBeNull()
+    expect(console.warn).toHaveBeenLastCalledWith(expect.stringContaining(kind))
+  }
+  expect(console.warn).toHaveBeenLastCalledWith(expect.stringContaining('ECONNRESET'))
+  expect(JSON.stringify(jest.mocked(console.warn).mock.calls)).not.toContain(keys.secret)
+})
+
+it('reserves the order and customer together before charging and only assigns approved deliveries', async () => {
+  const send = mockDb()
+  provider.charge.mockImplementationOnce(async (o) => {
+    expect(send).toHaveBeenCalledTimes(2)
+    const hold = send.mock.calls[1][0].input
+    expect(hold).toMatchObject({
+      TransactItems: [
+        { Put: { Item: { sk: 'payment', status: 'PENDING', reference: o.reference } } },
+        { Put: { Item: { sk: 'customer', ...input.customer } } },
+        { Update: { Key: { sk: input.product } } },
+      ],
+    })
+    expect(JSON.stringify(hold)).not.toContain(input.token)
+    return payment(o)
+  })
+  const r = await service.pay(randomUUID(), input)
+  expect(r).toMatchObject({ value: { status: 'APPROVED' } })
+  expect(send.mock.calls[2][0].input).toMatchObject({
+    TransactItems: [{ Update: {} }, { Put: { Item: { state: 'ASSIGNED' } } }],
+  })
+})
+it('returns the original receipt even when the catalog changes and refuses a different intent', async () => {
+  const send = mockDb()
+  const k = randomUUID()
+  provider.charge.mockImplementationOnce(async (o) => payment(o, 'DECLINED'))
+  const original = await service.pay(k, input)
+  const prior = { ...provider.charge.mock.calls[0][0], status: 'DECLINED' }
+  expect(send.mock.calls[2][0].input).toMatchObject({
+    TransactItems: [{ Update: {} }, { Update: { Key: { pk: 'prints' } } }],
+  })
+  send.mockImplementation(async () => ({ Items: [{ ...print, fee: 1 }], Item: prior }))
+  expect(await service.pay(k, input)).toEqual(original)
+  expect(await service.pay(k, { ...input, installments: 2 })).toEqual({
+    ok: false,
+    error: 'REUSED',
+  })
+  expect(provider.charge).toHaveBeenCalledTimes(1)
+})
+it('distinguishes a lost race from a database outage without making a charge', async () => {
+  const send = mockDb()
+  for (const [Item, error] of [
+    [undefined, 'SOLD_OUT'],
+    [{ closed: true }, 'CLOSED'],
+  ] as const) {
+    send
+      .mockImplementationOnce(async () => ({ Items: [print] }))
+      .mockImplementationOnce(() => Promise.reject(conflict))
+      .mockImplementationOnce(async () => ({ Item }))
+    expect(await service.pay(randomUUID(), input)).toMatchObject({ error })
+  }
+  send
+    .mockImplementationOnce(async () => ({ Items: [print] }))
+    .mockImplementationOnce(() => Promise.reject(Error('offline')))
+  await expect(service.pay(randomUUID(), input)).rejects.toThrow('offline')
+  expect(provider.charge).not.toHaveBeenCalled()
+})
+it('reconciles the due index by lookup only, preserving a concurrent winner', async () => {
+  const o: Order = {
+    pk: 'k',
+    reference: 'r',
+    product: 'colina',
+    amount: 500,
+    status: 'PENDING',
+    checks: 1,
+    fingerprint: 'f',
+    due: 1,
+    remote: 'p1',
+  }
+  const send = mockDb()
+    .mockImplementationOnce(async () => ({ Items: [{ pk: 'k' }] }))
+    .mockImplementationOnce(async () => ({ Item: o }))
+    .mockImplementationOnce(() => Promise.reject(conflict))
+    .mockImplementationOnce(async () => ({ Item: { ...o, status: 'APPROVED' } }))
+  provider.lookup.mockResolvedValueOnce(null)
+  await service.reconcile()
+  expect(send).toHaveBeenCalledTimes(4)
+  expect(provider.lookup).toHaveBeenCalledWith('p1')
+  expect(provider.charge).not.toHaveBeenCalled()
+})
+it('returns only current delivery fields and handles expired data before physical deletion', async () => {
+  const expires = Math.floor(Date.now() / 1000) + 60
+  const send = mockDb().mockImplementationOnce(async () => ({
+    Items: [
+      { sk: 'customer', expires, ...input.customer },
+      { sk: 'delivery', expires, state: 'ASSIGNED', reference: 'r', product: 'colina' },
+    ],
+  }))
+  expect(await service.fulfillment(randomUUID())).toEqual({
+    ok: true,
+    value: {
+      customerRecorded: true,
+      delivery: { reference: 'r', state: 'ASSIGNED', product: 'colina' },
+    },
+  })
+  send.mockImplementationOnce(async () => ({
+    Items: [
+      { sk: 'payment', expires },
+      { sk: 'customer', expires: 1 },
+    ],
+  }))
+  expect(await service.fulfillment(randomUUID())).toMatchObject({ error: 'MISSING' })
+})
+it('prevents late submissions and propagates a failed check', async () => {
+  const send = mockDb()
+    .mockImplementationOnce(() => Promise.reject(conditional('ConditionalCheckFailedException')))
+    .mockImplementationOnce(async () => ({ Item: { closed: true } }))
+  expect(await service.check(randomUUID(), { closeIfMissing: true })).toMatchObject({
+    error: 'CLOSED',
+  })
+  send.mockImplementationOnce(() => Promise.reject(Error('offline')))
+  await expect(service.check(randomUUID(), { closeIfMissing: true })).rejects.toThrow('offline')
+})
+it('never resets stock when seeding an existing table', async () => {
+  const send = mockDb()
+    .mockImplementationOnce(() => Promise.reject(conditional('ResourceInUseException')))
+    .mockImplementationOnce(() => Promise.reject(conditional('ConditionalCheckFailedException')))
+  await setup()
+  expect(send).toHaveBeenCalledTimes(4)
+  for (const [call] of send.mock.calls.slice(1))
+    expect(call.input).toMatchObject({ ConditionExpression: 'attribute_not_exists(pk)' })
+})

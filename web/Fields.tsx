@@ -1,7 +1,7 @@
 import { useState, useEffect, FormEvent } from 'react'
 import { useSelector } from 'react-redux'
 import { Checkout, Product, Shipping, total, money, looksLikeCard } from '../shared/checkout'
-import { brand, policies, tokenize, validate } from './client'
+import { brand, type Gateway, policies, tokenize, validate } from './client'
 import { draft, remember, StateView } from './store'
 import { useLocale } from './language'
 const field = (form: HTMLFormElement, key: string) =>
@@ -17,11 +17,11 @@ function shipping(f: HTMLFormElement): Shipping {
 }
 type Props = {
   product: Product
-  publicKey: string
+  gateway: Gateway
   review: (order: Checkout) => void
   previous?: Checkout
 }
-export function Fields({ product, publicKey, review, previous }: Props) {
+export function Fields({ product, gateway, review, previous }: Props) {
   const { t, en } = useLocale()
   const [terms, setTerms] = useState<Awaited<ReturnType<typeof policies>>>()
   const [error, show] = useState('')
@@ -32,7 +32,7 @@ export function Fields({ product, publicKey, review, previous }: Props) {
   const state = useSelector((s: StateView) => s.purchase)
   useEffect(() => {
     let live = true
-    policies(publicKey)
+    policies(gateway)
       .then((t) => {
         if (live) setTerms(t)
       })
@@ -42,7 +42,7 @@ export function Fields({ product, publicKey, review, previous }: Props) {
     return () => {
       live = false
     }
-  }, [publicKey])
+  }, [gateway])
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (!terms || busy) return
@@ -68,20 +68,22 @@ export function Fields({ product, publicKey, review, previous }: Props) {
     wait(true)
     show('')
     try {
-      const request = tokenize(publicKey, card)
+      const request = tokenize(gateway, card)
       for (const key of ['card', 'holder', 'date', 'cvc']) field(f, key).value = ''
       setIssuer('')
       const token = await request
-      if (f.isConnected)
-        review({
-          customer: person,
-          product: product.id,
-          quoted: total(product),
-          token,
-          installments: Number(get(f, 'installments')),
-          acceptance: terms[0].acceptance_token,
-          personal: terms[1].acceptance_token,
-        })
+      if (!f.isConnected) return
+      const installments = Number(get(f, 'installments'))
+      remember(state, { ...person, installments })
+      review({
+        customer: person,
+        product: product.id,
+        quoted: total(product),
+        token,
+        installments,
+        acceptance: terms[0].acceptance_token,
+        personal: terms[1].acceptance_token,
+      })
     } catch {
       show('No pudimos validar la tarjeta. Verifica los datos de prueba y vuelve a intentar.')
     } finally {

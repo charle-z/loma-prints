@@ -1,5 +1,5 @@
 import { configureStore, createSlice, PayloadAction } from '@reduxjs/toolkit'
-import type { Receipt, Shipping } from '../shared/checkout'
+import { posters, type Receipt, type Shipping } from '../shared/checkout'
 export type Step = 'shop' | 'form' | 'summary' | 'sending' | 'status'
 type State = { item: string; step: Step; key?: string; receipt?: Receipt }
 const initial: State = { item: 'colina', step: 'shop' }
@@ -9,8 +9,14 @@ function persisted() {
     const saved = JSON.parse(sessionStorage.getItem(slot) || 'null')
     if (saved?.key && typeof saved.key === 'string')
       return { item: saved.item, step: 'status' as const, key: saved.key }
-    if (saved?.until > Date.now()) return { item: saved.item, step: 'form' as const }
-    if (saved) sessionStorage.removeItem(slot)
+    if (!posters.some((p) => p.id === saved?.item)) return initial
+    if (saved.until > Date.now()) {
+      const d = draft()
+      const review = saved.review && d.name && d.email && d.city && d.address && d.installments
+      return { item: saved.item, step: review ? ('summary' as const) : ('form' as const) }
+    }
+    if (saved.until) sessionStorage.removeItem(slot)
+    return { item: saved.item, step: 'shop' as const }
   } catch {
     return initial
   }
@@ -20,7 +26,14 @@ type Draft = Partial<Shipping> & { installments?: number }
 export function draft(): Draft {
   try {
     const x = JSON.parse(sessionStorage.getItem(slot) || 'null')
-    if (x?.until > Date.now()) return x.shipping || {}
+    if (
+      x?.until > Date.now() &&
+      x.shipping &&
+      Object.entries(x.shipping).every(([name, value]) =>
+        name === 'installments' ? Number.isInteger(value) : typeof value === 'string',
+      )
+    )
+      return x.shipping
   } catch {
     return {}
   }
@@ -47,14 +60,21 @@ const flow = createSlice({
 export const { choose, enter, send, status } = flow.actions
 export function remember(state: State, shipping?: Draft) {
   try {
-    if (state.step === 'shop') sessionStorage.removeItem(slot)
+    if (state.step === 'shop' && state.item === initial.item) sessionStorage.removeItem(slot)
     else
       sessionStorage.setItem(
         slot,
         JSON.stringify(
-          state.key
-            ? { item: state.item, key: state.key }
-            : { item: state.item, until: Date.now() + 900000, shipping },
+          state.step === 'shop'
+            ? { item: state.item }
+            : state.key
+              ? { item: state.item, key: state.key }
+              : {
+                  item: state.item,
+                  until: Date.now() + 900000,
+                  shipping,
+                  review: state.step === 'summary',
+                },
         ),
       )
     return true
