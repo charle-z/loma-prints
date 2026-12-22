@@ -48,5 +48,13 @@ jobs:
           sam validate --lint --region us-east-1 --template-file template.yaml
       - name: Check the local shop in three browsers with simulated payments
         run: |
-          ./node_modules/.bin/playwright install --with-deps chromium firefox webkit
-          npm run e2e
+          test "$(node -p "require('playwright-core/package.json').version")" = '1.66.1'
+          suite="$RUNNER_TEMP/shop"
+          mkdir -p "$suite/.local"
+          cp -a .local/db "$suite/.local/"
+          cp -a dist scripts tests node_modules package.json playwright.config.cjs "$suite/"
+          docker run --rm --init --network none --shm-size=1g \
+            --user "$(id -u):$(id -g)" -e HOME=/tmp -e CI=1 -e JAVA_HOME=/opt/java \
+            -v "$JAVA_HOME_21_X64:/opt/java:ro" -v "$suite:/shop" -w /shop \
+            mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199 \
+            npm run e2e
