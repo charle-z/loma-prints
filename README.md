@@ -56,6 +56,14 @@ npm start
 
 Abre [la tienda local](http://127.0.0.1:3137/). La semilla inserta únicamente los productos que faltan. Al cerrar Java se pierde la información de esa sesión. Para simular compras sin contactar a la pasarela usa las pruebas de navegador.
 
+### Medición local
+
+`npm run bench` compila la tienda y arranca una base efímera, la API real de la aplicación y Chromium con conexiones limitadas al origen local. El puerto de pagos responde con datos sintéticos. Mide el catálogo, la disponibilidad de las imágenes y la apertura del formulario en 375 × 667. Envía diez pares de rechazos y aprobaciones y verifica el inventario después de cada par. Mide también la repetición de la misma compra y la consulta de estado.
+
+Al final cuatro solicitudes simultáneas con una clave comparten un solo cobro. Otras cuatro con claves distintas disputan la última unidad. Debe haber una aprobación y tres conflictos. El comando falla si el inventario o el contador de cobros rompe esas condiciones. Informa mediana y p95 por rango más próximo. Para diez muestras ese p95 es el máximo. Los tiempos incluyen trabajo local de navegador o HTTP, según el indicador, y no representan la capacidad de la pasarela.
+
+La prueba opcional de k6 en `tests/local-load.js` consulta solo el catálogo local con un usuario y veinte iteraciones. Requiere el servidor de desarrollo en ejecución. No cambies su destino a un entorno compartido.
+
 ## Contrato HTTP
 
 La colección usa por defecto el origen local. Define `key` como un UUID v4 nuevo por intento. Conserva la misma clave al consultar. Para comprar desde Postman necesitas `token`, `acceptance` y `personal` válidos del entorno de pruebas. Evita exportar esos valores. Desde la tienda el navegador gestiona este paso.
