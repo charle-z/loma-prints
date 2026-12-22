@@ -11,12 +11,12 @@ const payment = z.object({
     currency: z.string(),
   }),
 })
-export function credentials() {
+export function credentials(config: Record<string, string | undefined> = process.env) {
   const {
     PAY_PUBLIC: publicKey = '',
     PAY_PRIVATE: secret = '',
     PAY_INTEGRITY: integrity = '',
-  } = process.env
+  } = config
   if (
     !publicKey.startsWith('pub_stagtest_') ||
     !secret.startsWith('prv_stagtest_') ||
@@ -55,13 +55,16 @@ export class Sandbox implements Payments {
           Authorization: 'Bearer ' + this.keys.secret,
           'Content-Type': 'application/json',
         },
-        redirect: 'error',
+        redirect: 'manual',
         signal: AbortSignal.timeout(body ? 11000 : 4500),
       })
       console.info(
         JSON.stringify({ event: 'gateway', ms: Date.now() - start, http: response.status }),
       )
-      if (!response.ok) return null
+      if (!response.ok) {
+        await response.body?.cancel()
+        return null
+      }
       return payment.parse(await response.json()).data
     } catch (error) {
       const kind =
@@ -74,6 +77,14 @@ export class Sandbox implements Payments {
         JSON.stringify({
           event: 'gateway_error',
           kind,
+          code:
+            error instanceof TypeError &&
+            error.cause instanceof Error &&
+            'code' in error.cause &&
+            typeof error.cause.code === 'string' &&
+            /^[A-Z_]{2,40}$/.test(error.cause.code)
+              ? error.cause.code
+              : undefined,
           operation: body ? 'charge' : 'lookup',
           ms: Date.now() - start,
         }),

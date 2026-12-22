@@ -1,0 +1,133 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Loma prints - sandbox storefront
+Parameters:
+  AlertEmail:
+    Type: String
+    NoEcho: true
+  ConfigPath:
+    Type: String
+    Default: /loma-prints/sandbox
+    AllowedPattern: '/loma-prints/[a-z0-9-]+'
+Resources:
+  Inventory:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      TableClass: STANDARD
+      SSESpecification:
+        SSEEnabled: true
+      TimeToLiveSpecification:
+        AttributeName: expires
+        Enabled: true
+      AttributeDefinitions:
+        - { AttributeName: pk, AttributeType: S }
+        - { AttributeName: sk, AttributeType: S }
+        - { AttributeName: queue, AttributeType: S }
+        - { AttributeName: due, AttributeType: N }
+      KeySchema:
+        - { AttributeName: pk, KeyType: HASH }
+        - { AttributeName: sk, KeyType: RANGE }
+      GlobalSecondaryIndexes:
+        - IndexName: due-index
+          KeySchema:
+            - { AttributeName: queue, KeyType: HASH }
+            - { AttributeName: due, KeyType: RANGE }
+          Projection: { ProjectionType: KEYS_ONLY }
+  Endpoint:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: '$default'
+      DefaultRouteSettings:
+        ThrottlingRateLimit: 5
+        ThrottlingBurstLimit: 15
+  Logs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-shop'
+      RetentionInDays: 7
+  RuntimeRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: Shop
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: ['logs:CreateLogStream','logs:PutLogEvents']
+                Resource: !GetAtt Logs.Arn
+              - Effect: Allow
+                Action: ['dynamodb:GetItem','dynamodb:PutItem','dynamodb:Query','dynamodb:UpdateItem']
+                Resource: !GetAtt Inventory.Arn
+              - Effect: Allow
+                Action: dynamodb:Query
+                Resource: !Sub '${Inventory.Arn}/index/due-index'
+              - Effect: Allow
+                Action: ssm:GetParameter
+                Resource: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${ConfigPath}'
+  Shop:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-shop'
+      Role: !GetAtt RuntimeRole.Arn
+      Runtime: nodejs22.x
+      Architectures: [arm64]
+      Handler: index.handler
+      MemorySize: 512
+      Timeout: 25
+      CodeUri: dist/lambda/
+      Environment:
+        Variables:
+          TABLE: !Ref Inventory
+          PARAMETER: !Ref ConfigPath
+          NODE_ENV: production
+      Events:
+        Request:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Endpoint
+        Pending:
+          Type: ScheduleV2
+          Properties:
+            ScheduleExpression: rate(5 minutes)
+            Input: '{"task":"reconcile"}'
+            RetryPolicy:
+              MaximumRetryAttempts: 0
+  CostAlert:
+    Type: AWS::Budgets::Budget
+    Properties:
+      Budget:
+        BudgetName: !Sub '${AWS::StackName}-account'
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit: { Amount: 1, Unit: USD }
+      NotificationsWithSubscribers:
+        - Notification:
+            NotificationType: ACTUAL
+            ComparisonOperator: GREATER_THAN
+            Threshold: 50
+            ThresholdType: PERCENTAGE
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref AlertEmail
+        - Notification:
+            NotificationType: ACTUAL
+            ComparisonOperator: GREATER_THAN
+            Threshold: 100
+            ThresholdType: PERCENTAGE
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref AlertEmail
+Outputs:
+  Url:
+    Value: !Sub 'https://${Endpoint}.execute-api.${AWS::Region}.${AWS::URLSuffix}/'
+  FunctionName:
+    Value: !Ref Shop
+

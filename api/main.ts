@@ -5,7 +5,7 @@ import { Sandbox, credentials } from './payments'
 async function main() {
   const keys = credentials()
   const service = new CheckoutService(new Inventory(), new Sandbox(keys))
-  const app = await application(service, keys.publicKey, 'dist/site')
+  const app = await application(service, keys.publicKey, 'dist/lambda/site')
   await app.listen(3137, '127.0.0.1')
 }
 void main()

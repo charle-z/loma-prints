@@ -1,0 +1,28 @@
+import { SSMClient, GetParameterCommand } from '@aws-sdk/client-ssm'
+import serverless from '@codegenie/serverless-express'
+import { CheckoutService } from './checkout'
+import { application } from './http'
+import { credentials, Sandbox } from './payments'
+import { Inventory, seed } from './store'
+async function initialize() {
+  const { Parameter } = await new SSMClient({}).send(
+    new GetParameterCommand({ Name: process.env.PARAMETER, WithDecryption: true }),
+  )
+  if (!Parameter?.Value) throw Error('Sandbox configuration unavailable')
+  const keys = credentials(JSON.parse(Parameter.Value))
+  const service = new CheckoutService(new Inventory(), new Sandbox(keys))
+  const app = await application(service, keys.publicKey, 'site')
+  const api = serverless({ app: app.getHttpAdapter().getInstance(), respondWithErrors: false })
+  return { api, service }
+}
+let cached: ReturnType<typeof initialize> | undefined
+export async function handler(event: { task?: string }, context: unknown) {
+  if (event.task === 'seed') return seed()
+  cached ??= initialize().catch((e) => {
+    cached = undefined
+    throw e
+  })
+  const { api, service } = await cached
+  if (event.task === 'reconcile') return service.reconcile()
+  return api(event, context, () => undefined)
+}

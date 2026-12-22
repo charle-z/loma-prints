@@ -1,4 +1,4 @@
-const { spawn } = require('node:child_process')
+const { spawn, spawnSync } = require('node:child_process')
 const net = require('node:net')
 const { setTimeout: wait } = require('node:timers/promises')
 const path = require('node:path')
@@ -15,8 +15,16 @@ const alive = () =>
 async function run() {
   if (await alive()) throw Error('Port 8137 is busy. Use a dedicated local test database.')
   const jar = path.resolve(process.env.DYNAMO_LOCAL || '.local/db')
+  const home =
+    process.env.JAVA_HOME ||
+    spawnSync('java', ['-XshowSettings:properties', '-version'], {
+      encoding: 'utf8',
+      windowsHide: true,
+    })
+      .stderr?.match(/java\.home = (.+)/)?.[1]
+      .trim()
   const db = spawn(
-    process.env.JAVA_HOME ? path.join(process.env.JAVA_HOME, 'bin', 'java') : 'java',
+    home ? path.join(home, 'bin', 'java') : 'java',
     [
       '-Xmx256m',
       '-Djava.library.path=' + path.join(jar, 'DynamoDBLocal_lib'),
