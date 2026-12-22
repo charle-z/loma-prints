@@ -1,6 +1,6 @@
 const { test, expect } = require('@playwright/test')
 const { AxeBuilder } = require('@axe-core/playwright')
-const origin = 'https://sandbox.invalid/v1'
+const { baseURL: origin } = require('../../dist/shared/checkout')
 const policy = {
   acceptance_token: 'acceptance-demo-fixture',
   permalink: 'https://example.org/terms',
@@ -43,6 +43,9 @@ test('fits phone, tablet, landscape and desktop', async ({ page, browserName }) 
     await page.setViewportSize({ width, height })
     const action = page.getByText(/Pagar con tarjeta/)
     await expect(action).toBeVisible()
+    await page
+      .locator('main img')
+      .evaluateAll((images) => Promise.all(images.map((i) => i.decode())))
     await mobile(page)
     if (width === 375) expect((await action.boundingBox()).y + 48).toBeLessThanOrEqual(667)
     if (browserName === 'chromium')
@@ -71,6 +74,9 @@ for (const [number, outcome] of [
     await fill('card', number)
     await fill('date', '1233')
     await fill('cvc', '123')
+    await expect(
+      dialog.getByText(number.startsWith('5') ? 'Mastercard' : 'VISA', { exact: true }),
+    ).toBeVisible()
     await fill('holder', 'Prueba Demo')
     await fill('name', 'Prueba Demo')
     await fill('city', 'Cali')

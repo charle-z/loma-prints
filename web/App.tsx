@@ -272,7 +272,7 @@ export default function App() {
             <p>
               {art.name} · {money(receipt.amount)} COP
               <br />
-              Referencia <small>{receipt.reference}</small>
+              Referencia <code>{receipt.reference}</code>
             </p>
           )}
           <p>

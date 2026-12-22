@@ -65,7 +65,10 @@ export async function application(service: CheckoutService, publicKey: string, s
     next()
   })
   app.use(json({ limit: '16kb', strict: true }))
-  if (site) app.use(assets(site))
+  if (site) {
+    app.use('/assets', assets(site + '/assets', { maxAge: '1y', immutable: true }))
+    app.use(assets(site, { maxAge: 0 }))
+  }
   await app.init()
   return app
 }
