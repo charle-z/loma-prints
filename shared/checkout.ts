@@ -44,4 +44,5 @@ export type Checkout = {
 export const baseURL = 'https://api-sandbox.co.uat.wompi.dev/v1'
 export const looksLikeCard = (text: string) => /\d{13,}/.test(text.replace(/[ -]/g, ''))
 export const path = '/api/transactions'
-export const money = (cents: number) => '$' + (cents / 100).toLocaleString('es-CO')
+export const money = (cents: number, en = false) =>
+  '$' + (cents / 100).toLocaleString(en ? 'en-US' : 'es-CO')

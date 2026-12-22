@@ -4,6 +4,7 @@ import { posters, Product, Checkout, Status, money, total } from '../shared/chec
 import { Fields } from './Fields'
 import { catalog, transact } from './client'
 import { choose, enter, send, status, StateView, remember } from './store'
+import { Language, Switch, useLocale } from './language'
 const size = '40 × 30 cm'
 function Sheet({
   children,
@@ -14,6 +15,7 @@ function Sheet({
   close?: () => void
   step: string
 }) {
+  const { t } = useLocale()
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const el = ref.current!
@@ -33,10 +35,11 @@ function Sheet({
     >
       <div className="bar">
         <span>
-          <b>Loma</b> · Compra de prueba
+          <b>Loma</b> · {t('Compra de prueba')}
         </span>
+        <Switch />
         {close && (
-          <button onClick={close} aria-label="Cerrar">
+          <button onClick={close} aria-label={t('Cerrar')}>
             ×
           </button>
         )}
@@ -46,23 +49,24 @@ function Sheet({
   )
 }
 function Ticket({ p }: { p: Product }) {
+  const { t, en } = useLocale()
   return (
     <dl>
       <div>
-        <dt>1 afiche</dt>
-        <dd>{money(p.price)}</dd>
+        <dt>{t('1 afiche')}</dt>
+        <dd>{money(p.price, en)}</dd>
       </div>
       <div>
-        <dt>Tarifa base</dt>
-        <dd>{money(p.fee)}</dd>
+        <dt>{t('Tarifa base')}</dt>
+        <dd>{money(p.fee, en)}</dd>
       </div>
       <div>
-        <dt>Envío nacional</dt>
-        <dd>{money(p.shipping)}</dd>
+        <dt>{t('Envío nacional')}</dt>
+        <dd>{money(p.shipping, en)}</dd>
       </div>
       <div>
-        <dt>Total COP</dt>
-        <dd>{money(total(p))}</dd>
+        <dt>{t('Total COP')}</dt>
+        <dd>{money(total(p), en)}</dd>
       </div>
     </dl>
   )
@@ -76,6 +80,14 @@ const copy: Record<Status, string> = {
   REVIEW: 'Tu pago está en revisión',
 }
 export default function App() {
+  return (
+    <Language>
+      <Shop />
+    </Language>
+  )
+}
+function Shop() {
+  const { t, en } = useLocale()
   const dispatch = useDispatch()
   const { item, step, key, receipt } = useSelector((s: StateView) => s.purchase)
   const [data, setData] = useState<Awaited<ReturnType<typeof catalog>>>()
@@ -159,21 +171,22 @@ export default function App() {
     <>
       <header>
         <b>Loma</b>
-        <span>Fotografía impresa en Cali</span>
+        <span>{t('Fotografía de Cali')}</span>
+        <Switch />
       </header>
       <main>
-        <section className="gallery" aria-label="Elige la fotografía">
+        <section className="gallery" aria-label={t('Elige la fotografía')}>
           <figure>
             <img
               className="photo"
               src={'/' + art.id + '.webp'}
-              alt={art.caption}
+              alt={t(art.caption)}
               fetchPriority="high"
               width="864"
               height={art.id === 'colina' ? 578 : 648}
             />
             <figcaption>
-              Foto de{' '}
+              {t('Foto de')}{' '}
               <a href={art.source} rel="noreferrer" target="_blank">
                 {art.author}
               </a>
@@ -203,17 +216,19 @@ export default function App() {
           <h1 id="place" aria-live="polite">
             {art.name}
           </h1>
-          <p className="caption">{art.caption}</p>
-          <p className="spec">{size} · Papel mate de 250 g · Sin marco</p>
-          {error && step !== 'summary' && <p role="alert">{error}</p>}
+          <p className="caption">{t(art.caption)}</p>
+          <p className="spec">
+            {size} · {t('Papel mate de 250 g · Sin marco')}
+          </p>
+          {error && step !== 'summary' && <p role="alert">{t(error)}</p>}
           {p ? (
             <>
               <p className="stock">
                 {p.stock === 0
-                  ? 'Agotado'
+                  ? t('Agotado')
                   : p.stock === 1
-                    ? '1 disponible'
-                    : p.stock + ' disponibles'}
+                    ? t('1 disponible')
+                    : p.stock + t(' disponibles')}
               </p>
               <Ticket p={p} />
               <button
@@ -224,23 +239,23 @@ export default function App() {
                   dispatch(enter('form'))
                 }}
               >
-                Pagar con tarjeta de crédito <span aria-hidden="true">→</span>
+                {t('Pagar con tarjeta de crédito')} <span aria-hidden="true">→</span>
               </button>
-              <p className="note">Compra de prueba, sin cobros reales.</p>
+              <p className="note">{t('Compra de prueba, sin cobros reales.')}</p>
             </>
           ) : error ? (
             <button className="edit" onClick={() => home()}>
-              Volver a consultar
+              {t('Volver a consultar')}
             </button>
           ) : (
-            <p role="status">Consultando existencias…</p>
+            <p role="status">{t('Consultando existencias…')}</p>
           )}
         </section>
       </main>
       <footer>
-        Las fotos se muestran en tamaño reducido.{' '}
+        {t('Las fotos se muestran en tamaño reducido.')}{' '}
         <a href="/tipografias.txt" target="_blank" rel="noreferrer">
-          Créditos tipográficos
+          {t('Créditos tipográficos')}
         </a>
       </footer>
       {step === 'form' && p && data && (
@@ -260,7 +275,7 @@ export default function App() {
       {step === 'summary' && order && p && (
         <Sheet step={step} key={step} close={() => home()}>
           <h2 tabIndex={-1} id="heading">
-            Revisa tu compra
+            {t('Revisa tu compra')}
           </h2>
           <div className="thumb">
             <img width="70" height="52" src={'/' + art.id + '.webp'} alt="" />
@@ -269,46 +284,50 @@ export default function App() {
               <br />
               {size}
               <br />
-              {order.installments === 1 ? 'Una cuota' : order.installments + ' cuotas'}
+              {order.installments === 1 ? t('Una cuota') : order.installments + t(' cuotas')}
             </p>
           </div>
           <p>
-            <strong>Entrega a {order.customer.name}</strong>
+            <strong>
+              {t('Entrega a')} {order.customer.name}
+            </strong>
             <br />
             {order.customer.address}, {order.customer.city}
             <br />
             {order.customer.email}
           </p>
           <Ticket p={p} />
-          {error && <p role="alert">{error}</p>}
+          {error && <p role="alert">{t(error)}</p>}
           <button className="cta" onClick={pay}>
-            Pagar {money(order.quoted)}
+            {t('Pagar')} {money(order.quoted, en)}
           </button>
           <button className="edit" onClick={() => dispatch(enter('form'))}>
-            Cambiar datos
+            {t('Cambiar datos')}
           </button>
         </Sheet>
       )}
       {(step === 'status' || step === 'sending') && (
         <Sheet step="status" close={pending ? undefined : () => home()}>
           <h2 tabIndex={-1} id="heading" aria-live="polite">
-            {copy[result]}
+            {t(copy[result])}
           </h2>
           {receipt && (
             <p className="receipt">
               <strong>
-                {art.name} · {money(receipt.amount)} COP
+                {art.name} · {money(receipt.amount, en)} COP
               </strong>
               <br />
-              Referencia <code>{receipt.reference}</code>
+              {t('Referencia')} <code>{receipt.reference}</code>
             </p>
           )}
           <p>
-            {pending
-              ? 'Conservamos tu intento. No vuelvas a pagar mientras lo verificamos.'
-              : result === 'APPROVED'
-                ? 'Tu afiche quedó reservado. La entrega es de prueba.'
-                : 'El afiche sigue disponible. Si quieres, prueba con otra tarjeta de ejemplo.'}
+            {t(
+              pending
+                ? 'Conservamos tu intento. No vuelvas a pagar mientras lo verificamos.'
+                : result === 'APPROVED'
+                  ? 'Tu afiche quedó reservado. La entrega es de prueba.'
+                  : 'El afiche sigue disponible. Si quieres, prueba con otra tarjeta de ejemplo.',
+            )}
           </p>
           {pending ? (
             <button
@@ -316,15 +335,17 @@ export default function App() {
               disabled={step === 'sending' || checking || result === 'REVIEW'}
               onClick={() => reset((n) => n + 1)}
             >
-              {result === 'REVIEW'
-                ? 'Pendiente de conciliación'
-                : checking
-                  ? 'Consultando…'
-                  : 'Consultar estado'}
+              {t(
+                result === 'REVIEW'
+                  ? 'Pendiente de conciliación'
+                  : checking
+                    ? 'Consultando…'
+                    : 'Consultar estado',
+              )}
             </button>
           ) : (
             <button className="cta" onClick={() => home()}>
-              Volver a la tienda
+              {t('Volver a la tienda')}
             </button>
           )}
         </Sheet>

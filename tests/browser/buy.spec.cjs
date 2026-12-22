@@ -97,6 +97,11 @@ for (const [number, outcome] of [
     const dialog = page.getByRole('dialog')
     await expect(dialog).toBeVisible()
     await expect(dialog.getByRole('heading')).toBeFocused()
+    expect(
+      await dialog
+        .locator('.language')
+        .evaluate((el) => parseFloat(getComputedStyle(el).fontSize)),
+    ).toBeLessThanOrEqual(16)
     if (browserName === 'chromium' && number.endsWith('4242'))
       await page.screenshot({ path: '.local/payment-form.png' })
     await mobile(page)
@@ -155,6 +160,47 @@ for (const [number, outcome] of [
     }
   })
 }
+test('English checkout keeps the selected print and delivery across a language change', async ({
+  page,
+  browserName,
+}) => {
+  await page.getByRole('button', { name: 'Farallones' }).click()
+  await page.getByRole('button', { name: 'English' }).click()
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+  await expect(page.getByText('Total in COP')).toBeVisible()
+  if (browserName === 'chromium') await page.screenshot({ path: '.local/en.png', fullPage: true })
+  await page.getByRole('button', { name: /Pay by credit/ }).click()
+  const modal = page.getByRole('dialog')
+  for (const [field, value] of Object.entries({
+    name: 'Demo User',
+    email: 'demo@example.org',
+    address: 'Av. Prueba 4',
+    city: 'Cali',
+  }))
+    await page.locator('[name="' + field + '"]').fill(value)
+  await modal.getByRole('button', { name: 'Español' }).click()
+  await expect(page.getByLabel('Ciudad')).toHaveValue('Cali')
+  await modal.getByRole('button', { name: 'English' }).click()
+  await page.reload()
+  await expect(page.getByLabel('City')).toHaveValue('Cali')
+  await expect(page.getByText('Payment and shipping')).toBeVisible()
+  for (const [field, value] of Object.entries({
+    card: '4111111111111111',
+    date: '1233',
+    cvc: '123',
+    holder: 'Demo User',
+  }))
+    await page.locator('[name="' + field + '"]').fill(value)
+  for (const box of await page.getByRole('checkbox').all()) await box.check()
+  await page.getByRole('button', { name: 'Review order' }).click()
+  await expect(modal).toContainText('Farallones')
+  await expect(modal).toContainText('40 × 30 cm')
+  await mobile(page)
+  await page.getByRole('button', { name: 'Pay $52,000' }).click()
+  await expect(modal.getByText('Payment declined')).toBeVisible()
+  await page.getByRole('button', { name: 'Back to the shop' }).click()
+  await expect(page.getByRole('heading', { name: 'Farallones' })).toBeVisible()
+})
 test('dynamic security controls on the local application', async ({ request }) => {
   for (const url of ['/', '/api/products']) {
     const r = await request.get(url)

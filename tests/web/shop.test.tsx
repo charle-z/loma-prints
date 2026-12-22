@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { Provider } from 'react-redux'
 import App from '../../web/App'
 import { makeStore, draft, remember } from '../../web/store'
@@ -78,6 +78,23 @@ const summary = async () => {
   await click('Revisar compra')
   await screen.findByText('Revisa tu compra')
 }
+it('switches languages mid-purchase without losing the entered delivery details or submitting twice', async () => {
+  await form()
+  fields()
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'English' }))
+  expect(document.documentElement.lang).toBe('en')
+  expect(screen.getByLabelText(/Card number/)).toHaveValue('4242 4242 4242 4242')
+  expect(screen.getByLabelText('City')).toHaveValue('Cali')
+  await click('Review order')
+  await screen.findByText('Review your order')
+  await click('Pay $52,000')
+  await screen.findByText('Payment approved')
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Español' }))
+  expect(screen.getByText('Pago aprobado')).toBeVisible()
+  expect(gateway).toHaveBeenCalledTimes(1)
+  await click('Volver a la tienda')
+  await screen.findByText('1 disponible')
+})
 it('selects each print and dismisses the form', async () => {
   open()
   await click('Río Cali')
