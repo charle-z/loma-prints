@@ -2,6 +2,10 @@
 
 [Abrir la tienda](https://2ta1ij7mll.execute-api.us-east-1.amazonaws.com/) · [Colección de Postman](docs/Loma.postman_collection.json) · [Arquitectura y operación](docs/arquitectura.md) · [Infraestructura](template.yaml)
 
+[Open the shop in English](https://2ta1ij7mll.execute-api.us-east-1.amazonaws.com/?lang=en) · [Payment controls](docs/seguridad.md)
+
+This test store sells one print at a time. Prices are in Colombian pesos and shipping is within Colombia. Use fictional details and the test numbers in the form. Select English or Español at any step. To verify the project locally, install the prerequisites below and run `npm run check`, `npm run e2e` and `npm run bench`. See the [system map](docs/arquitectura.md) and [API collection](docs/Loma.postman_collection.json).
+
 Se vende un afiche por pedido. La tienda muestra las unidades disponibles y calcula en pesos colombianos el afiche ($42.000), la tarifa base ($2.000) y el envío ($8.000). Total de prueba **$52.000 COP**. El servidor calcula el importe en centavos a partir de su catálogo.
 
 ## Probar la tienda
@@ -41,10 +45,10 @@ Jest mide por separado el backend y el frontend, incluido el código compartido 
 
 | Área     | Casos | Sentencias |   Ramas | Funciones |  Líneas |
 | -------- | ----: | ---------: | ------: | --------: | ------: |
-| API      |    34 |    92,85 % | 85,71 % |   93,75 % | 94,24 % |
-| Interfaz |    22 |    93,60 % | 88,52 % |   96,96 % | 94,32 % |
+| API      |    35 |    93,10 % | 83,20 % |   94,23 % | 93,93 % |
+| Interfaz |    24 |    93,85 % | 88,88 % |   92,50 % | 95,09 % |
 
-Los 15 casos de Playwright pasan en Chromium, WebKit y Firefox, cinco por motor. Incluyen recarga, aprobación, rechazo, espera, controles HTTP y comprobaciones con axe en vistas seleccionadas. Las pruebas visuales cubren anchos de 320 a 1440 px, incluidos 375 × 667 y orientación horizontal. Los controles automáticos de accesibilidad requieren revisión manual complementaria.
+Los 18 casos de Playwright pasan en Chromium, WebKit y Firefox, seis por motor. Incluyen cambios de idioma durante el pago, recarga, aprobación, rechazo, espera, controles HTTP y comprobaciones con axe en vistas seleccionadas. Las pruebas visuales cubren anchos de 320 a 1440 px, incluidos 375 × 667 y orientación horizontal. Los controles automáticos de accesibilidad requieren revisión manual complementaria.
 
 ## Ejecutar localmente con la pasarela de pruebas
 
@@ -99,6 +103,8 @@ La primera transacción de base de datos reserva una unidad y crea el pago y los
 
 **Invariante principal**. Las unidades disponibles, retenidas y vendidas suman el inventario inicial. Un tiempo de espera vencido por sí solo no permite concluir que el cobro falló. Si falta una respuesta fiable y se desconoce el identificador externo, la operación pasa a `REVIEW` y requiere conciliación manual. El sistema no promete ejecución exactamente una vez entre redes distintas.
 
+El [detalle de seguridad](docs/seguridad.md) explica los campos de tarjeta, los permisos de la página, el inventario de scripts y los límites de los controles.
+
 ## Cómo orientarse en el código
 
 - `web/` agrupa la aplicación React, el estado de compra con Redux Toolkit y el cliente de tokenización. `shared/` contiene el contrato y la regla del total.
@@ -110,4 +116,4 @@ La primera transacción de base de datos reserva una unidad y crea el pago y los
 
 `npm run bundle` produce únicamente el paquete de ejecución en `dist/lambda`. La plantilla AWS SAM utiliza API Gateway HTTP API, Lambda ARM64, DynamoDB bajo demanda, EventBridge Scheduler, registros de CloudWatch y un presupuesto con notificaciones. El despliegue necesita un parámetro privado SecureString con las tres variables de pruebas en JSON, un correo de alertas y autorización para crear los roles de la plantilla. Revisa los recursos y los costos antes de desplegar en otra cuenta. Invoca la función una vez con `{"task":"seed"}` para inicializar los productos. No hay una ruta HTTP de inicialización.
 
-Se usaron asistentes de programación para explorar la propuesta visual, implementar el flujo, preparar pruebas y revisar la documentación. Los resultados de las simulaciones y los del entorno de pruebas de la pasarela se distinguen en la verificación.
+Se usó Claude Code para explorar opciones de diseño y Codex para implementar el flujo, preparar pruebas, revisar la documentación y desplegar la tienda. Los resultados de las simulaciones y los del entorno de pruebas de la pasarela se distinguen en la verificación.

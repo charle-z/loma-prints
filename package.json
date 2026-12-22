@@ -52,6 +52,7 @@
     "vite": "^7.3.8"
   },
   "scripts": {
+    "verify:live": "node scripts/verify-live.cjs",
     "build": "tsc && vite build web --outDir ../dist/lambda/site --emptyOutDir && node scripts/integrity.cjs",
     "start": "node --env-file-if-exists=.env dist/api/main.js",
     "seed": "node --env-file-if-exists=.env dist/api/seed.js",
