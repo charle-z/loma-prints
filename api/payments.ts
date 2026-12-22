@@ -56,14 +56,28 @@ export class Sandbox implements Payments {
           'Content-Type': 'application/json',
         },
         redirect: 'error',
-        signal: AbortSignal.timeout(6000),
+        signal: AbortSignal.timeout(body ? 11000 : 4500),
       })
       console.info(
         JSON.stringify({ event: 'gateway', ms: Date.now() - start, http: response.status }),
       )
       if (!response.ok) return null
       return payment.parse(await response.json()).data
-    } catch {
+    } catch (error) {
+      const kind =
+        error instanceof z.ZodError
+          ? 'contract'
+          : error instanceof Error && error.name === 'TimeoutError'
+            ? 'timeout'
+            : 'transport'
+      console.warn(
+        JSON.stringify({
+          event: 'gateway_error',
+          kind,
+          operation: body ? 'charge' : 'lookup',
+          ms: Date.now() - start,
+        }),
+      )
       return null
     }
   }

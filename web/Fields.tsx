@@ -24,7 +24,7 @@ export function Fields({ product, publicKey, review, previous }: Props) {
   const [busy, wait] = useState(false)
   const [number, setNumber] = useState('')
   const customer = previous?.customer || draft()
-  const state = useSelector((s: StateView) => s)
+  const state = useSelector((s: StateView) => s.purchase)
   useEffect(() => {
     let live = true
     policies(publicKey)

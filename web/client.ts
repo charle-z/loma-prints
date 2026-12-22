@@ -4,10 +4,11 @@ async function json<T>(url: string, init?: RequestInit): Promise<T> {
     ...init,
     redirect: 'error',
     credentials: 'omit',
-    signal: AbortSignal.timeout(12000),
+    signal: AbortSignal.timeout(20000),
   })
   if (!r.ok) {
-    if (r.status === 409 || r.status === 404) throw Error((await r.json()).code)
+    if (r.status === 400 || r.status === 409 || r.status === 404)
+      throw Error((await r.json()).code)
     throw Error('UNAVAILABLE')
   }
   return r.json()
