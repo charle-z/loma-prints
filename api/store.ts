@@ -1,0 +1,212 @@
+import { DynamoDBClient } from '@aws-sdk/client-dynamodb'
+import {
+  DynamoDBDocumentClient,
+  GetCommand,
+  QueryCommand,
+  TransactWriteCommand,
+  PutCommand,
+} from '@aws-sdk/lib-dynamodb'
+import { Order, Store } from './checkout'
+import { Product, Shipping, posters } from '../shared/checkout'
+export const TableName = process.env.TABLE || 'loma-local'
+const client = new DynamoDBClient(
+  process.env.AWS_LAMBDA_FUNCTION_NAME
+    ? {}
+    : {
+        region: 'us-east-1',
+        endpoint: 'http://127.0.0.1:8137',
+        credentials: { accessKeyId: 'local', secretAccessKey: 'local' },
+      },
+)
+export const db = DynamoDBDocumentClient.from(client, {
+  marshallOptions: { removeUndefinedValues: true },
+})
+const row = (pk: string, sk = 'payment') => ({ pk, sk })
+const cancelled = (e: unknown) =>
+  e instanceof Error &&
+  e.name === 'TransactionCanceledException' &&
+  'CancellationReasons' in e &&
+  Array.isArray(e.CancellationReasons) &&
+  e.CancellationReasons.some((r) => r.Code === 'ConditionalCheckFailed')
+const ttl = () => Math.floor(Date.now() / 1000) + 86400 * 7
+export class Inventory implements Store {
+  async catalog() {
+    const { Items = [] } = await db.send(
+      new QueryCommand({
+        TableName,
+        KeyConditionExpression: 'pk = :p',
+        ExpressionAttributeValues: { ':p': 'prints' },
+        ConsistentRead: true,
+      }),
+    )
+    return Items.map(({ id, price, stock, fee, shipping }) => ({
+      id,
+      price,
+      stock,
+      fee,
+      shipping,
+    }))
+  }
+  async read(pk: string) {
+    const { Item } = await db.send(
+      new GetCommand({ TableName, Key: row(pk), ConsistentRead: true }),
+    )
+    return Item as Order | undefined
+  }
+  async reserve(o: Order, p: Product, c: Shipping) {
+    const expires = ttl()
+    try {
+      await db.send(
+        new TransactWriteCommand({
+          TransactItems: [
+            {
+              Put: {
+                TableName,
+                Item: {
+                  ...row(o.pk),
+                  ...o,
+                  queue: 'pending',
+                  price: p.price,
+                  shipping: p.shipping,
+                  fee: p.fee,
+                  created: Date.now(),
+                },
+                ConditionExpression: 'attribute_not_exists(pk)',
+              },
+            },
+            { Put: { TableName, Item: { ...row(o.pk, 'customer'), ...c, expires } } },
+            {
+              Update: {
+                TableName,
+                Key: row('prints', p.id),
+                ConditionExpression:
+                  'stock > :zero AND price = :p AND fee = :f AND shipping = :s',
+                UpdateExpression: 'SET stock = stock - :one',
+                ExpressionAttributeValues: {
+                  ':zero': 0,
+                  ':one': 1,
+                  ':p': p.price,
+                  ':f': p.fee,
+                  ':s': p.shipping,
+                },
+              },
+            },
+          ],
+        }),
+      )
+      return true
+    } catch (e) {
+      if (cancelled(e)) return false
+      throw e
+    }
+  }
+  async save(o: Order, n: Order) {
+    const terminal = n.status !== 'PENDING'
+    const fulfil = n.status === 'APPROVED'
+    const release = ['DECLINED', 'VOIDED', 'ERROR'].includes(n.status)
+    const values = {
+      ':status': n.status,
+      ':c': n.checks,
+      ':old': o.checks,
+      ':p': 'PENDING',
+      ':remote': n.remote ?? null,
+      ':due': n.due,
+      ':now': Date.now(),
+    }
+    try {
+      await db.send(
+        new TransactWriteCommand({
+          TransactItems: [
+            {
+              Update: {
+                TableName,
+                Key: row(o.pk),
+                UpdateExpression:
+                  'SET #s=:status, checks=:c, #r=:remote, modified=:now' +
+                  (terminal ? ' REMOVE #q, due' : ', due=:due'),
+                ConditionExpression: '#s=:p AND checks=:old',
+                ExpressionAttributeNames: {
+                  '#s': 'status',
+                  '#r': 'remote',
+                  ...(terminal ? { '#q': 'queue' } : {}),
+                },
+                ExpressionAttributeValues: values,
+              },
+            },
+            ...(fulfil
+              ? [
+                  {
+                    Put: {
+                      TableName,
+                      Item: {
+                        ...row(o.pk, 'delivery'),
+                        product: o.product,
+                        reference: o.reference,
+                        state: 'ASSIGNED',
+                        expires: ttl(),
+                      },
+                      ConditionExpression: 'attribute_not_exists(pk)',
+                    },
+                  },
+                ]
+              : []),
+            ...(release
+              ? [
+                  {
+                    Update: {
+                      TableName,
+                      Key: row('prints', o.product),
+                      UpdateExpression: 'SET stock=stock+:one',
+                      ExpressionAttributeValues: { ':one': 1 },
+                    },
+                  },
+                ]
+              : []),
+          ],
+        }),
+      )
+      return n
+    } catch (e) {
+      if (cancelled(e)) {
+        const winner = await this.read(o.pk)
+        if (winner) return winner
+      }
+      throw e
+    }
+  }
+  async due(now: number) {
+    const { Items = [] } = await db.send(
+      new QueryCommand({
+        TableName,
+        IndexName: 'due-index',
+        KeyConditionExpression: '#q=:p AND due<=:now',
+        ExpressionAttributeNames: { '#q': 'queue' },
+        ExpressionAttributeValues: { ':p': 'pending', ':now': now },
+        Limit: 3,
+      }),
+    )
+    return Items.map((x) => String(x.pk))
+  }
+}
+export async function seed() {
+  for (const [i, { id }] of posters.entries()) {
+    try {
+      await db.send(
+        new PutCommand({
+          TableName,
+          Item: {
+            ...row('prints', id),
+            id,
+            price: 4200000,
+            fee: 200000,
+            shipping: 800000,
+            stock: [12, 8, 5][i],
+          },
+          ConditionExpression: 'attribute_not_exists(pk)',
+        }),
+      )
+    } catch (e) {
+      if (!(e instanceof Error && e.name === 'ConditionalCheckFailedException')) throw e
+    }
+  }
+}
