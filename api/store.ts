@@ -51,7 +51,21 @@ export class Inventory implements Store {
     const { Item } = await db.send(
       new GetCommand({ TableName, Key: row(pk), ConsistentRead: true }),
     )
+    if (Item?.closed) return 'CLOSED' as const
     return Item as Order | undefined
+  }
+  async closeIfMissing(pk: string) {
+    try {
+      await db.send(
+        new PutCommand({
+          TableName,
+          Item: { ...row(pk), closed: true, expires: ttl() },
+          ConditionExpression: 'attribute_not_exists(pk)',
+        }),
+      )
+    } catch (e) {
+      if (!(e instanceof Error && e.name === 'ConditionalCheckFailedException')) throw e
+    }
   }
   async reserve(o: Order, p: Product, c: Shipping) {
     const expires = ttl()
@@ -169,7 +183,7 @@ export class Inventory implements Store {
     } catch (e) {
       if (cancelled(e)) {
         const winner = await this.read(o.pk)
-        if (winner) return winner
+        if (winner && winner !== 'CLOSED') return winner
       }
       throw e
     }

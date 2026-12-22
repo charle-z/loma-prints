@@ -16,7 +16,8 @@ function persisted() {
   }
   return initial
 }
-export function draft(): Partial<Shipping> {
+type Draft = Partial<Shipping> & { installments?: number }
+export function draft(): Draft {
   try {
     const x = JSON.parse(sessionStorage.getItem(slot) || 'null')
     if (x?.until > Date.now()) return x.shipping || {}
@@ -44,7 +45,7 @@ const flow = createSlice({
   },
 })
 export const { choose, enter, send, status } = flow.actions
-export function remember(state: State, shipping?: Partial<Shipping>) {
+export function remember(state: State, shipping?: Draft) {
   try {
     if (state.step === 'shop') sessionStorage.removeItem(slot)
     else

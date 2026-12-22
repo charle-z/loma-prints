@@ -7,6 +7,10 @@ const english = new Map<string, string>([
   ['Envío nacional', 'Shipping in Colombia'],
   ['Total COP', 'Total in COP'],
   ['Pago aprobado', 'Payment approved'],
+  [
+    'No se creó el pedido. Puedes volver a intentarlo.',
+    'Your order wasn’t placed. You can try again.',
+  ],
   ['Pago rechazado', 'Payment declined'],
   ['El pago no se completó', 'Payment unsuccessful'],
   ['Pago anulado', 'Payment voided'],
@@ -60,8 +64,8 @@ const english = new Map<string, string>([
     'Your print is reserved. This is a simulated delivery.',
   ],
   [
-    'El afiche sigue disponible. Si quieres, prueba con otra tarjeta de ejemplo.',
-    'The print is still available. You can try a different test card.',
+    'Liberamos tu reserva. Puedes consultar la disponibilidad en la tienda.',
+    'We released your reservation. Check the shop for current availability.',
   ],
   ['Ver estado del pago', 'View payment status'],
   ['Consultando…', 'Checking…'],

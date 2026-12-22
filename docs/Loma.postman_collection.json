@@ -57,6 +57,7 @@
     {
       "name": "Consultar el mismo intento",
       "request": {
+        "description": "Usa {} para consultar. Solo si no has recibido una referencia y obtuviste 404 MISSING, puedes enviar {\"closeIfMissing\":true}. Si aún no hay reserva, la API cierra la clave y devuelve 409 CLOSED. Si ya existe la reserva, devuelve su estado.",
         "method": "POST",
         "url": "{{origin}}/api/transactions/status",
         "header": [

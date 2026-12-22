@@ -24,6 +24,7 @@ function fixture(o: Order, answer: Payment | null) {
   const store: Store = {
     catalog: jest.fn(),
     reserve: jest.fn(),
+    closeIfMissing: jest.fn(),
     due: jest.fn(),
     read: async () => o,
     save: jest.fn(async (_, next: Order) => next),
