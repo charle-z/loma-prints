@@ -41,6 +41,7 @@ beforeEach(() => {
   HTMLDialogElement.prototype.close = function () {
     this.open = false
   }
+  fetcher.mockClear()
   window.fetch = (url) => fetcher(String(url))
   sessionStorage.clear()
   gateway.mockReset().mockReturnValue(reply(result))
@@ -143,11 +144,23 @@ it('review to payment clears draft, preserves receipt access and sends no raw ca
   await screen.findByText('1 disponible')
   expect(sessionStorage.length).toBe(0)
 })
-it('reconciles an uncertain response by key after reload', async () => {
+it('keeps a payment under review recoverable while browsing and never charges again', async () => {
   remember({ step: 'sending', item: 'colina', key: 'demo' })
+  gateway.mockResolvedValueOnce(reply({ ...result, status: 'REVIEW' }))
+  const view = open()
+  await screen.findByText('Tu pago está en revisión')
+  await click('Volver a la tienda')
+  await click('Río Cali')
+  expect(screen.queryByRole('button', { name: /Pagar con tarjeta/ })).toBeNull()
+  await click('Ver estado del pago')
+  expect(screen.getByRole('dialog')).toHaveTextContent('San Antonio')
+  expect(screen.getByRole('dialog')).toHaveTextContent(result.reference)
+  expect(gateway).toHaveBeenCalledTimes(1)
+  view.unmount()
   open()
   await screen.findByText('Pago aprobado')
-  expect(gateway).toHaveBeenCalledTimes(1)
+  expect(gateway).toHaveBeenCalledTimes(2)
+  expect(fetcher.mock.calls.filter(([url]) => url.endsWith('/transactions'))).toHaveLength(0)
 })
 it('recovers shipping only', async () => {
   remember({ step: 'summary', item: 'rio' }, { city: 'Cali' })
