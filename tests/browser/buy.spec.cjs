@@ -78,15 +78,21 @@ test('fits phone, tablet, landscape and desktop', async ({ page, browserName }) 
   }
   await a11y(page)
 })
-for (const [number, outcome] of [
-  ['4242424242424242', 'Pago aprobado'],
-  ['4111111111111111', 'Pago rechazado'],
-  ['5555555555554444', 'Pago aprobado'],
+for (const [scenario, number, outcome] of [
+  ['approval', '4242424242424242', 'Pago aprobado'],
+  ['decline', '4111111111111111', 'Pago rechazado'],
+  ['pending then reload', '4242424242424242', 'Pago aprobado'],
 ]) {
-  test('purchase ' + number.slice(-4), async ({ page, browserName }) => {
+  test('purchase ' + scenario, async ({ page, browserName }) => {
+    const pending = scenario === 'pending then reload'
+    if (pending) {
+      await page.route(origin + '/tokens/cards', (route) =>
+        route.fulfill({ json: { data: { id: 'tok_test_pending' } } }),
+      )
+    }
     const stock = page.getByText(/disponibles/)
     const first = await stock.innerText()
-    if (number.endsWith('4242')) {
+    if (scenario === 'approval') {
       await page.getByRole('button', { name: 'Río Cali' }).click()
       await expect(page.getByRole('heading', { name: 'Río Cali' })).toBeVisible()
       await expect(page.locator('figure img')).toHaveAttribute('src', '/rio.webp')
@@ -102,7 +108,7 @@ for (const [number, outcome] of [
         .locator('.language')
         .evaluate((el) => parseFloat(getComputedStyle(el).fontSize)),
     ).toBeLessThanOrEqual(16)
-    if (browserName === 'chromium' && number.endsWith('4242'))
+    if (browserName === 'chromium' && scenario === 'approval')
       await page.screenshot({ path: '.local/payment-form.png' })
     await mobile(page)
     const fill = (name, value) => page.locator('[name="' + name + '"]').fill(value)
@@ -111,12 +117,16 @@ for (const [number, outcome] of [
     await page.reload()
     await expect(page.locator('[name=email]')).toHaveValue('loma@example.org')
     await expect(page.locator('[name=card]')).toHaveValue('')
+    if (pending) {
+      await fill('card', '5555555555554444')
+      await expect(dialog.getByText('Mastercard', { exact: true })).toBeVisible()
+      await expect(dialog.getByRole('status')).toContainText('Visa de ejemplo')
+      await mobile(page)
+    }
     await fill('card', number)
     await fill('date', '1233')
     await fill('cvc', '123')
-    await expect(
-      dialog.getByText(number.startsWith('5') ? 'Mastercard' : 'VISA', { exact: true }),
-    ).toBeVisible()
+    await expect(dialog.getByText('VISA', { exact: true })).toBeVisible()
     await fill('holder', 'Prueba Demo')
     await fill('name', 'Prueba Demo')
     await fill('city', 'Cali')
@@ -127,26 +137,27 @@ for (const [number, outcome] of [
       /tok_|"card"|"date"|"holder"|"cvc"|424242|411111|555555/,
     )
     for (const box of await page.getByRole('checkbox').all()) await box.check()
-    if (number.endsWith('4242')) await a11y(page)
+    if (scenario === 'approval') await a11y(page)
     await page.getByText('Revisar compra').click()
     await expect(page.getByText('Revisa tu compra')).toBeVisible()
     await expect(dialog).toContainText('40 × 30 cm')
-    if (number.endsWith('4242')) await a11y(page)
-    if (browserName === 'chromium') await page.screenshot({ path: '.local/summary.png' })
+    if (scenario === 'approval') await a11y(page)
+    if (browserName === 'chromium' && scenario === 'approval')
+      await page.screenshot({ path: '.local/summary.png' })
     await mobile(page)
     const sent = page.waitForRequest((r) => new URL(r.url()).pathname === '/api/transactions')
     await page.getByRole('button', { name: /Pagar \$/ }).click()
     expect((await sent).postData()).not.toMatch(
       /card_holder|exp_month|exp_year|"number"|"cvc"|424242|411111|555555/,
     )
-    if (number.endsWith('4444')) {
+    if (pending) {
       await expect(page.getByText(/Referencia/)).toBeVisible()
       await page.reload()
     }
     await expect(page.getByText(outcome)).toBeVisible({ timeout: 12000 })
-    if (browserName === 'chromium')
+    if (browserName === 'chromium' && !pending)
       await page.screenshot({ path: '.local/result-' + number.slice(-4) + '.png' })
-    if (number.endsWith('4242')) await a11y(page)
+    if (scenario === 'approval') await a11y(page)
     expect(await page.evaluate(() => JSON.stringify(sessionStorage))).not.toMatch(
       /@|tok_|424242|111111|555555|Calle/,
     )
@@ -154,7 +165,7 @@ for (const [number, outcome] of [
     await expect(stock).toHaveText(
       before - (outcome === 'Pago aprobado' ? 1 : 0) + ' disponibles',
     )
-    if (number.endsWith('4242')) {
+    if (scenario === 'approval') {
       await page.getByRole('button', { name: 'San Antonio' }).click()
       await expect(stock).toHaveText(first)
     }
