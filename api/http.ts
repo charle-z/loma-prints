@@ -1,0 +1,71 @@
+import 'reflect-metadata'
+import {
+  Body,
+  Controller,
+  Get,
+  Headers,
+  HttpCode,
+  HttpException,
+  Module,
+  Post,
+} from '@nestjs/common'
+import { NestFactory } from '@nestjs/core'
+import { json, static as assets } from 'express'
+import helmet from 'helmet'
+import { CheckoutService, Failure } from './checkout'
+import { baseURL } from '../shared/checkout'
+const errors = { MISSING: 404, INVALID: 400, SOLD_OUT: 409, REUSED: 409, CHANGED: 409 }
+function unwrap<T>(out: { ok: true; value: T } | { ok: false; error: Failure }) {
+  if (!out.ok) throw new HttpException({ code: out.error }, errors[out.error])
+  return out.value
+}
+export async function application(service: CheckoutService, publicKey: string, site?: string) {
+  @Controller('api')
+  class CheckoutController {
+    @Get('products') async products() {
+      return { products: await service.store.catalog(), publicKey }
+    }
+    @Post('transactions')
+    @HttpCode(202)
+    async submit(@Headers('idempotency-key') key: string, @Body() input: unknown) {
+      return unwrap(await service.pay(key, input))
+    }
+    @Post('transactions/status')
+    @HttpCode(200)
+    async status(@Headers('idempotency-key') key: string) {
+      return unwrap(await service.check(key))
+    }
+  }
+  @Module({ controllers: [CheckoutController] })
+  class App {}
+  const app = await NestFactory.create(App, {
+    bodyParser: false,
+    logger: false,
+    abortOnError: false,
+  })
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          defaultSrc: ["'self'"],
+          styleSrc: ["'self'"],
+          scriptSrc: ["'self'"],
+          connectSrc: ["'self'", new URL(baseURL).origin],
+          objectSrc: ["'none'"],
+          frameAncestors: ["'none'"],
+          formAction: ["'self'"],
+          baseUri: ["'none'"],
+          upgradeInsecureRequests: null,
+        },
+      },
+    }),
+  )
+  app.use('/api', (_req: unknown, res: import('express').Response, next: () => void) => {
+    res.set('Cache-Control', 'no-store')
+    next()
+  })
+  app.use(json({ limit: '16kb', strict: true }))
+  if (site) app.use(assets(site))
+  await app.init()
+  return app
+}
