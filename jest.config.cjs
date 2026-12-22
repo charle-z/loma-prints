@@ -1,0 +1,10 @@
+const name = process.env.SUITE
+if (!['api', 'web'].includes(name)) throw Error('Use npm test')
+module.exports = {
+  testEnvironment: name === 'web' ? 'jsdom' : 'node',
+  testMatch: ['**/tests/' + name + '/*.test.ts?(x)'],
+  transform: { '^.+\\.tsx?$': 'ts-jest' },
+  collectCoverageFrom: [name + '/**/*.{ts,tsx}', 'shared/*.ts'],
+  coverageDirectory: 'coverage/' + name,
+  coverageThreshold: { global: { branches: 81, functions: 81, lines: 81, statements: 81 } },
+}
