@@ -85,7 +85,7 @@ it('selects each print and dismisses the form', async () => {
   await click('Farallones')
   await click(/Pagar con tarjeta/)
   await click('Cerrar')
-  await screen.findByText('1 disponibles')
+  await screen.findByText('1 disponible')
 })
 it('validates, edits and exits a review', async () => {
   await form()
@@ -99,7 +99,7 @@ it('validates, edits and exits a review', async () => {
   expect(await screen.findByDisplayValue('Cali')).toBeVisible()
   expect(screen.getByLabelText(/Número/)).toHaveValue('')
   fireEvent(document.querySelector('dialog')!, new Event('cancel', { cancelable: true }))
-  await screen.findByText('1 disponibles')
+  await screen.findByText('1 disponible')
 })
 it('review to payment clears draft, preserves receipt access and sends no raw card', async () => {
   await summary()
@@ -109,7 +109,7 @@ it('review to payment clears draft, preserves receipt access and sends no raw ca
   expect(gateway).toHaveBeenCalledTimes(1)
   expect(JSON.stringify(sessionStorage)).not.toMatch(/@|Calle|tok_/)
   await click('Volver a la tienda')
-  await screen.findByText('1 disponibles')
+  await screen.findByText('1 disponible')
   expect(sessionStorage.length).toBe(0)
 })
 it('reconciles an uncertain response by key after reload', async () => {
@@ -129,13 +129,13 @@ it.each(['SOLD_OUT', 'CHANGED'])('stops on %s', async (code) => {
   await summary()
   await click(/Pagar \$/)
   expect(await screen.findByRole('alert')).toHaveTextContent(/disponibilidad/)
-  await screen.findByText('1 disponibles')
+  await screen.findByText('1 disponible')
 })
 it('handles a missing policy and retrying unavailable catalog', async () => {
   fetcher.mockRejectedValueOnce(Error('offline'))
   open()
   await click('Volver a consultar')
-  await screen.findByText('1 disponibles')
+  await screen.findByText('1 disponible')
   fetcher.mockRejectedValueOnce(Error('offline'))
   await click(/Pagar con tarjeta/)
   expect(await screen.findByRole('alert')).toHaveTextContent('documentos')

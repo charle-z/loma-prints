@@ -11,7 +11,7 @@ export const posters = [
   {
     id: 'rio',
     name: 'Río Cali',
-    caption: 'El puente Ortiz sobre el río y La Ermita al fondo.',
+    caption: 'El puente Ortiz con La Ermita al fondo.',
     author: 'Melissa Marin',
     source: 'https://commons.wikimedia.org/wiki/File:Puente_Ortiz_y_el_rio_Cali.jpg',
     license: 'CC BY-SA 3.0',
@@ -20,7 +20,7 @@ export const posters = [
   {
     id: 'cumbre',
     name: 'Farallones',
-    caption: 'La neblina cubre el bosque de los Farallones de Cali.',
+    caption: 'El bosque de los Farallones entre la neblina.',
     author: 'Juan David Corrales Aguilar',
     source: 'https://commons.wikimedia.org/wiki/File:Farallones_de_cali_Vista_Monta%C3%B1as.jpg',
     license: 'CC BY-SA 4.0',

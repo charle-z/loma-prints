@@ -1,6 +1,6 @@
 import { useState, useEffect, FormEvent } from 'react'
 import { useSelector } from 'react-redux'
-import { Checkout, Product, Shipping, total } from '../shared/checkout'
+import { Checkout, Product, Shipping, total, money } from '../shared/checkout'
 import { brand, policies, tokenize, validate } from './client'
 import { draft, remember, StateView } from './store'
 const get = (f: FormData, k: string) => String(f.get(k) || '').trim()
@@ -94,8 +94,10 @@ export function Fields({ product, publicKey, review, previous }: Props) {
           remember(state, shipping(new FormData(e.currentTarget)))
       }}
     >
-      <h2 id="heading">Pago y envío</h2>
-      <p className="hint">Usa datos ficticios. La tarjeta se valida en el entorno de pruebas.</p>
+      <h2 id="heading" tabIndex={-1}>
+        Pago y envío
+      </h2>
+      <p className="hint">Usa los números de ejemplo y una dirección ficticia.</p>
       <details>
         <summary>Ver tarjetas de prueba</summary>
         <p>
@@ -110,7 +112,7 @@ export function Fields({ product, publicKey, review, previous }: Props) {
         </p>
       </details>
       <fieldset disabled={busy}>
-        <legend>01 / Tarjeta</legend>
+        <legend>Tarjeta de crédito</legend>
         <label>
           Número de tarjeta{' '}
           <strong className="issuer" data-network={issuer} aria-live="polite">
@@ -162,23 +164,25 @@ export function Fields({ product, publicKey, review, previous }: Props) {
             />
           </label>
         </div>
-        <label>
-          Titular
-          <input required name="holder" maxLength={70} autoComplete="off" />
-        </label>
-        <label>
-          Cuotas
-          <select name="installments" defaultValue={previous?.installments || 1}>
-            {[1, 2, 3, 6, 12, 18, 24, 36].map((n) => (
-              <option key={n}>{n}</option>
-            ))}
-          </select>
-        </label>
+        <div className="pair owner">
+          <label>
+            Nombre en la tarjeta
+            <input required name="holder" maxLength={70} autoComplete="off" />
+          </label>
+          <label>
+            Cuotas
+            <select name="installments" defaultValue={previous?.installments || 1}>
+              {[1, 2, 3, 6, 12, 18, 24, 36].map((n) => (
+                <option key={n}>{n}</option>
+              ))}
+            </select>
+          </label>
+        </div>
       </fieldset>
       <fieldset disabled={busy}>
-        <legend>02 / Envío en Colombia</legend>
+        <legend>Envío en Colombia</legend>
         <label>
-          Quién recibe
+          Nombre de quien recibe
           <input
             required
             autoComplete="name"
@@ -241,9 +245,12 @@ export function Fields({ product, publicKey, review, previous }: Props) {
           {error}
         </p>
       )}
-      <button className="cta" disabled={!terms || busy}>
-        {busy ? 'Validando tarjeta…' : 'Revisar compra'}
-      </button>
+      <div className="next">
+        <strong>{money(total(product))} COP</strong>
+        <button className="cta" disabled={!terms || busy}>
+          {busy ? 'Validando tarjeta…' : 'Revisar compra'}
+        </button>
+      </div>
     </form>
   )
 }

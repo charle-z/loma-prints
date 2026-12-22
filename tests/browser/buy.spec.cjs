@@ -51,16 +51,28 @@ test('fits phone, tablet, landscape and desktop', async ({ page, browserName }) 
       await page.locator('header').evaluate((el) => {
         const box = el.getBoundingClientRect()
         const mark = el.querySelector('b').getBoundingClientRect()
-        const symbol = el.querySelector('i').getBoundingClientRect()
+        const symbol = el.querySelector('span').getBoundingClientRect()
         return (
           mark.top >= box.top &&
           mark.bottom <= box.bottom &&
           symbol.top >= box.top &&
+          symbol.bottom <= box.bottom &&
+          symbol.left >= mark.right &&
           mark.height < box.height
         )
       }),
     ).toBe(true)
-    if (width === 375) expect((await action.boundingBox()).y + 48).toBeLessThanOrEqual(667)
+    if (width === 375) {
+      await page.evaluate(() => document.fonts.ready.then(() => true))
+      for (const name of ['Río Cali', 'Farallones', 'San Antonio']) {
+        await page.getByRole('button', { name }).click()
+        await page.locator('figure img').evaluate((i) => i.decode())
+        const bounds = await action.boundingBox()
+        expect(bounds.y + bounds.height).toBeLessThanOrEqual(height)
+        if (browserName === 'chromium')
+          await page.screenshot({ path: '.local/shop-' + name.split(' ')[0] + '.png' })
+      }
+    }
     if (browserName === 'chromium')
       await page.screenshot({ path: '.local/view-' + width + '.png' })
   }
@@ -84,6 +96,9 @@ for (const [number, outcome] of [
     await page.getByText(/Pagar con tarjeta/).click()
     const dialog = page.getByRole('dialog')
     await expect(dialog).toBeVisible()
+    await expect(dialog.getByRole('heading')).toBeFocused()
+    if (browserName === 'chromium' && number.endsWith('4242'))
+      await page.screenshot({ path: '.local/payment-form.png' })
     await mobile(page)
     const fill = (name, value) => page.locator('[name="' + name + '"]').fill(value)
     await fill('email', 'loma@example.org')
@@ -105,6 +120,8 @@ for (const [number, outcome] of [
     if (number.endsWith('4242')) await a11y(page)
     await page.getByText('Revisar compra').click()
     await expect(page.getByText('Revisa tu compra')).toBeVisible()
+    await expect(dialog).toContainText('40 × 30 cm')
+    if (number.endsWith('4242')) await a11y(page)
     if (browserName === 'chromium') await page.screenshot({ path: '.local/summary.png' })
     await mobile(page)
     await page.getByRole('button', { name: /Pagar \$/ }).click()
@@ -113,10 +130,13 @@ for (const [number, outcome] of [
       await page.reload()
     }
     await expect(page.getByText(outcome)).toBeVisible({ timeout: 12000 })
+    if (browserName === 'chromium')
+      await page.screenshot({ path: '.local/result-' + number.slice(-4) + '.png' })
+    if (number.endsWith('4242')) await a11y(page)
     expect(await page.evaluate(() => JSON.stringify(sessionStorage))).not.toMatch(
       /@|tok_|424242|111111|555555|Calle/,
     )
-    await page.getByText('Volver a la tienda').click()
+    await page.getByRole('button', { name: 'Volver a la tienda', exact: true }).click()
     await expect(stock).toHaveText(
       before - (outcome === 'Pago aprobado' ? 1 : 0) + ' disponibles',
     )
