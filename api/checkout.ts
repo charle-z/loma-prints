@@ -17,6 +17,7 @@ const text = z
   .max(90)
   .regex(/^[^<>\r\n]+$/)
   .refine((s) => !looksLikeCard(s))
+const recovery = z.strictObject({ closeIfMissing: z.boolean().optional() })
 const consent = z.string().min(16).max(4096)
 export const request = z.strictObject({
   product: z.enum(posters.map((p) => p.id)),
@@ -51,7 +52,8 @@ export type Payment = {
 }
 export interface Store {
   catalog(): Promise<Product[]>
-  read(pk: string): Promise<Order | undefined>
+  read(pk: string): Promise<Order | 'CLOSED' | undefined>
+  closeIfMissing(pk: string): Promise<void>
   reserve(o: Order, p: Product, c: Checkout['customer']): Promise<boolean>
   save(o: Order, next: Order): Promise<Order>
   due(now: number): Promise<string[]>
@@ -60,7 +62,7 @@ export interface Payments {
   charge(order: Order, input: Checkout): Promise<Payment | null>
   lookup(id: string): Promise<Payment | null>
 }
-export type Failure = 'INVALID' | 'MISSING' | 'SOLD_OUT' | 'CHANGED' | 'REUSED'
+export type Failure = 'INVALID' | 'MISSING' | 'SOLD_OUT' | 'CHANGED' | 'REUSED' | 'CLOSED'
 type Result<T> = { ok: true; value: T } | { ok: false; error: Failure }
 const success = <T>(value: T): Result<T> => ({ ok: true, value })
 const fail = (error: Failure): Result<never> => ({ ok: false, error })
@@ -102,6 +104,7 @@ export class CheckoutService {
       const reserved = await this.store.reserve(order, product, input.customer)
       if (reserved) return success({ order, created: true })
       const prior = await this.store.read(pk)
+      if (prior === 'CLOSED') return fail('CLOSED')
       if (!prior) return fail('SOLD_OUT')
       return fingerprint === prior.fingerprint
         ? success({ order: prior, created: false })
@@ -113,15 +116,19 @@ export class CheckoutService {
         : receipt(order),
     )
   }
-  async check(k: unknown) {
+  async check(k: unknown, options: unknown = {}) {
+    const request = recovery.safeParse(options)
+    if (!request.success) return fail('INVALID')
     return then(key(k), async (pk) => {
+      if (request.data.closeIfMissing) await this.store.closeIfMissing(pk)
       const o = await this.refresh(pk)
+      if (o === 'CLOSED') return fail('CLOSED')
       return o ? receipt(o) : fail('MISSING')
     })
   }
   async refresh(pk: string) {
     const o = await this.store.read(pk)
-    if (!o || o.status !== 'PENDING' || !o.due || o.due > Date.now()) return o
+    if (!o || o === 'CLOSED' || o.status !== 'PENDING' || !o.due || o.due > Date.now()) return o
     return this.apply(o, o.remote ? await this.payments.lookup(o.remote) : null)
   }
   private async apply(o: Order, p: Payment | null) {

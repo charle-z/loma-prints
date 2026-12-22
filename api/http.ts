@@ -14,7 +14,14 @@ import { json, static as assets } from 'express'
 import helmet from 'helmet'
 import { CheckoutService, Failure } from './checkout'
 import { baseURL } from '../shared/checkout'
-const errors = { MISSING: 404, INVALID: 400, SOLD_OUT: 409, REUSED: 409, CHANGED: 409 }
+const errors = {
+  MISSING: 404,
+  INVALID: 400,
+  SOLD_OUT: 409,
+  REUSED: 409,
+  CHANGED: 409,
+  CLOSED: 409,
+}
 function unwrap<T>(out: { ok: true; value: T } | { ok: false; error: Failure }) {
   if (!out.ok) throw new HttpException({ code: out.error }, errors[out.error])
   return out.value
@@ -32,8 +39,8 @@ export async function application(service: CheckoutService, publicKey: string, s
     }
     @Post('transactions/status')
     @HttpCode(200)
-    async status(@Headers('idempotency-key') key: string) {
-      return unwrap(await service.check(key))
+    async status(@Headers('idempotency-key') key: string, @Body() options: unknown) {
+      return unwrap(await service.check(key, options))
     }
   }
   @Module({ controllers: [CheckoutController] })
