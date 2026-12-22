@@ -75,6 +75,20 @@
           "raw": "{}"
         }
       }
+    },
+    {
+      "name": "Confirmar registro del cliente y asignación de la entrega",
+      "request": {
+        "description": "Usa la clave del intento. La respuesta solo confirma el registro del cliente y, si se aprobó el pago, la referencia, el afiche y el estado de entrega.",
+        "method": "GET",
+        "url": "{{origin}}/api/fulfillment",
+        "header": [
+          {
+            "key": "Idempotency-Key",
+            "value": "{{key}}"
+          }
+        ]
+      }
     }
   ]
 }

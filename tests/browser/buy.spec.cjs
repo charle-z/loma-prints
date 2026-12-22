@@ -1,6 +1,6 @@
 const { test, expect } = require('@playwright/test')
 const { AxeBuilder } = require('@axe-core/playwright')
-const { baseURL: origin } = require('../../dist/shared/checkout')
+const origin = 'https://sandbox.invalid/v1'
 const policy = {
   acceptance_token: 'acceptance-demo-fixture',
   permalink: 'https://example.org/terms',
@@ -100,6 +100,8 @@ for (const [scenario, number, outcome] of [
       await expect(page.getByRole('heading', { name: 'Río Cali' })).toBeVisible()
       await expect(page.locator('figure img')).toHaveAttribute('src', '/rio.webp')
       await expect(page.getByRole('link', { name: 'Melissa Marin' })).toBeVisible()
+      await page.reload()
+      await expect(page.getByRole('heading', { name: 'Río Cali' })).toBeVisible()
     }
     const before = parseInt(await stock.innerText())
     await page.getByText(/Pagar con tarjeta/).click()
@@ -152,6 +154,24 @@ for (const [scenario, number, outcome] of [
     await page.getByText('Revisar compra').click()
     await expect(page.getByText('Revisa tu compra')).toBeVisible()
     await expect(dialog).toContainText('40 × 30 cm')
+    if (scenario === 'decline') {
+      await page.reload()
+      await expect(dialog).toContainText('Aún no has pagado')
+      await expect(dialog).toContainText('Calle de ejemplo 42')
+      await expect(dialog.getByRole('button', { name: /Pagar \$/ })).toHaveCount(0)
+      await dialog.getByText('Ingresar tarjeta').click()
+      await expect(card).toHaveValue('')
+      await fill('card', number)
+      await fill('date', '1233')
+      await fill('cvc', '123')
+      await fill('holder', 'Prueba Demo')
+      await expect(dialog.getByRole('checkbox')).toHaveCount(2)
+      for (const box of await dialog.getByRole('checkbox').all()) {
+        await expect(box).not.toBeChecked()
+        await box.check()
+      }
+      await page.getByText('Revisar compra').click()
+    }
     if (scenario === 'approval') await a11y(page)
     if (browserName === 'chromium' && scenario === 'approval')
       await page.screenshot({ path: '.local/summary.png' })

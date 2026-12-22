@@ -16,7 +16,7 @@ Se vende un afiche por pedido. La tienda muestra las unidades disponibles y calc
 4. Confirma el pago una sola vez. La aplicación reserva una unidad, registra el intento como pendiente y solicita el cobro de prueba. Si tarda, consulta el estado con la misma referencia.
 5. Revisa el resultado y vuelve a la tienda. Una aprobación asigna una entrega. Un rechazo definitivo devuelve la unidad al inventario.
 
-Al recargar la pestaña antes de confirmar se recuperan el afiche, las cuotas y el borrador de entrega durante 15 minutos. Por seguridad hay que ingresar de nuevo la tarjeta. Después de confirmar se guarda únicamente la selección y la clave aleatoria de recuperación en la pestaña. Si se pierde la respuesta, consultar el estado evita volver a cobrar. Cerrar la pestaña puede perder esa clave. Si la operación requiere revisión manual, se puede consultar el catálogo sin perder la referencia. El botón de compra se sustituye por «Ver estado del pago» mientras ese intento sigue en revisión en la pestaña.
+La pestaña conserva el afiche elegido. Al recargar antes de confirmar se recuperan las cuotas, el borrador de entrega y el paso alcanzado durante 15 minutos. Si se recupera el resumen, el botón de pago queda sustituido por **Ingresar tarjeta**. Vuelve a escribir la tarjeta y revisa las autorizaciones antes de confirmar. Después de confirmar se guarda únicamente la selección y la clave aleatoria de recuperación en la pestaña. Si se pierde la respuesta, consultar el estado evita volver a cobrar. Cerrar la pestaña puede perder esa clave. Si la operación requiere revisión manual, se puede consultar el catálogo sin perder la referencia. El botón de compra se sustituye por «Ver estado del pago» mientras ese intento sigue en revisión en la pestaña.
 
 ## Fotografías de Cali
 
@@ -37,7 +37,7 @@ npx playwright install chromium firefox webkit
 npm run e2e
 ```
 
-En Linux instala también las dependencias del sistema de Playwright si faltan. Deja libres los puertos locales 8137 y 3137. Los comandos de pruebas levantan y detienen su propia base de datos en memoria. Ejecuta los comandos en orden. La verificación compila primero el código que usa Playwright. Los casos de navegador sustituyen la pasarela con respuestas controladas.
+En Linux instala también las dependencias del sistema de Playwright si faltan. Deja libres los puertos locales 8137 y 3137. Las pruebas de integración y navegador levantan y detienen su propia base de datos en memoria. Ejecuta los comandos en orden. La verificación compila primero el código que usa Playwright. Los casos de navegador sustituyen la pasarela con respuestas controladas.
 
 ### Integración continua
 
@@ -49,12 +49,14 @@ En el ejecutor de Linux las pruebas de navegador se ejecutan sin red externa. Se
 
 ### Resultados reproducibles
 
-Jest mide por separado el backend y el frontend, incluido el código compartido en ambos. El mínimo configurado para cada columna es 81 %. La suite del servidor incluye pruebas unitarias del caso de uso y pruebas de integración con DynamoDB Local.
+Jest mide por separado el backend y el frontend, incluido el código compartido en ambos. El mínimo configurado para cada columna es 81 %. Las cifras de abajo corresponden a `npm run test:api` y `npm run test:web`. Prueban el dominio, los adaptadores y los componentes en memoria. Las llamadas a AWS y a la pasarela se sustituyen con dobles. El servidor local, la base de datos y los navegadores se prueban aparte.
 
 | Área     | Casos | Sentencias |   Ramas | Funciones |  Líneas |
 | -------- | ----: | ---------: | ------: | --------: | ------: |
-| API      |    36 |    93,14 % | 84,56 % |   94,33 % | 94,23 % |
-| Interfaz |    25 |    94,25 % | 90,12 % |   92,68 % | 95,72 % |
+| API      |    29 |    92,16 % | 84,02 % |   95,08 % | 93,33 % |
+| Interfaz |    26 |    93,33 % | 90,42 % |   92,94 % | 94,89 % |
+
+Los 14 casos de `npm run test:integration` verifican el contrato HTTP y las escrituras en DynamoDB Local. Cubren, entre otros, dos compradores que disputan el último afiche, una clave repetida, la entrega tras aprobación y la devolución del inventario tras rechazo. Se ejecutan después de medir cobertura y sus líneas no suman en la tabla.
 
 Los 21 casos de Playwright pasan en Chromium, WebKit y Firefox, siete por motor. Incluyen cambios de idioma durante el pago, recarga, interrupción antes de reservar, aprobación, rechazo, espera, controles HTTP y comprobaciones con axe en vistas seleccionadas. Las pruebas visuales cubren anchos de 320 a 1440 px, incluidos 375 × 667 y orientación horizontal. Los controles automáticos de accesibilidad requieren revisión manual complementaria.
 
@@ -66,7 +68,7 @@ Con la aplicación ya compilada, inicia otra instancia de DynamoDB Local para us
 java -Djava.library.path=.local/db/DynamoDBLocal_lib -jar .local/db/DynamoDBLocal.jar -sharedDb -inMemory -disableTelemetry -port 8137
 ```
 
-Crea un archivo local `.env` ignorado por Git con tus propios valores de pruebas para `PAY_PUBLIC`, `PAY_PRIVATE` y `PAY_INTEGRITY`. No se admiten llaves de producción. En otra terminal ejecuta lo siguiente.
+Crea un archivo local `.env` ignorado por Git con tus propios valores de pruebas para `PAY_PUBLIC`, `PAY_PRIVATE` y `PAY_INTEGRITY`. Añade `SANDBOX_URL` con la URL base HTTPS del entorno de pruebas suministrado, incluido el sufijo `/v1` sin barra final. No se admiten llaves de producción. En otra terminal ejecuta lo siguiente.
 
 ```sh
 npm run build
@@ -88,13 +90,14 @@ La prueba opcional de k6 en `tests/local-load.js` consulta solo el catálogo loc
 
 La colección usa por defecto el origen local. Define `key` como un UUID v4 nuevo por intento. Conserva la misma clave al consultar. Para comprar desde Postman necesitas `token`, `acceptance` y `personal` válidos del entorno de pruebas. Evita exportar esos valores. Desde la tienda el navegador gestiona este paso.
 
-| Operación                       | Resultado                                                                              |
-| ------------------------------- | -------------------------------------------------------------------------------------- |
-| `GET /api/products`             | 200 con existencias, precios y llave pública de tokenización                           |
-| `POST /api/transactions`        | 202 con referencia, estado, producto e importe del intento aceptado para procesamiento |
-| `POST /api/transactions/status` | 200 con el estado. Puede conciliar una operación pendiente si ya venció la espera      |
+| Operación                       | Resultado                                                                                                                                                            |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/products`             | 200 con existencias, precios, URL del entorno y llave pública de tokenización                                                                                        |
+| `POST /api/transactions`        | 200 con comprobante para resultados definitivos o 202 si queda pendiente o en revisión                                                                               |
+| `POST /api/transactions/status` | 200 con el estado. Puede conciliar una operación pendiente si ya venció la espera                                                                                    |
+| `GET /api/fulfillment`          | 200 con `customerRecorded` y `delivery`. La entrega solo se asigna después de aprobar y se ocultan los datos de contacto. Devuelve 404 si no hay registros vigentes. |
 
-Los dos POST requieren `Idempotency-Key`. La consulta admite un cuerpo vacío `{}`. La API devuelve 400 ante datos inválidos, 404 si no encuentra el recurso y 409 por precio desactualizado, inventario agotado o reutilización de la clave con datos distintos. La consulta devuelve un comprobante sin datos de contacto. La ruta de compra admite un token y rechaza campos adicionales de tarjeta.
+Los dos POST y la consulta de entrega requieren `Idempotency-Key`. Repetir la misma solicitud conserva el comprobante, incluso si el precio cambió después. La consulta admite un cuerpo vacío `{}`. La API devuelve 400 ante datos inválidos, 404 si no encuentra el recurso y 409 por precio desactualizado, inventario agotado o reutilización de la clave con datos distintos. La consulta devuelve un comprobante sin datos de contacto. La ruta de compra admite un token y rechaza campos adicionales de tarjeta.
 
 ### Si se corta la conexión al pagar
 
@@ -130,6 +133,6 @@ El [detalle de seguridad](docs/seguridad.md) explica los campos de tarjeta, los 
 
 ## Despliegue
 
-`npm run bundle` produce únicamente el paquete de ejecución en `dist/lambda`. La plantilla AWS SAM utiliza API Gateway HTTP API, Lambda ARM64, DynamoDB bajo demanda, EventBridge Scheduler, registros de CloudWatch y un presupuesto con notificaciones. El despliegue necesita un parámetro privado SecureString con las tres variables de pruebas en JSON, un correo de alertas y autorización para crear los roles de la plantilla. Revisa los recursos y los costos antes de desplegar en otra cuenta. Invoca la función una vez con `{"task":"seed"}` para inicializar los productos. No hay una ruta HTTP de inicialización.
+`npm run bundle` produce únicamente el paquete de ejecución en `dist/lambda`. La plantilla AWS SAM utiliza API Gateway HTTP API, Lambda ARM64, DynamoDB bajo demanda, EventBridge Scheduler, registros de CloudWatch y un presupuesto con notificaciones. El despliegue necesita un parámetro privado SecureString con las tres variables de pruebas en JSON, la URL pública de la pasarela de pruebas en el parámetro `SandboxUrl`, un correo de alertas y autorización para crear los roles de la plantilla. Revisa los recursos y los costos antes de desplegar en otra cuenta. Invoca la función una vez con `{"task":"seed"}` para inicializar los productos. No hay una ruta HTTP de inicialización.
 
 Se usó Claude Code para explorar opciones de diseño y Codex para implementar el flujo, preparar pruebas, revisar la documentación y desplegar la tienda. Los resultados de las simulaciones y los del entorno de pruebas de la pasarela se distinguen en la verificación.

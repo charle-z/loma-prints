@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom'
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { Provider } from 'react-redux'
 import App from '../../web/App'
 import { makeStore, draft, remember } from '../../web/store'
@@ -13,6 +13,7 @@ const products = ['colina', 'rio', 'cumbre'].map((id) => ({
 }))
 const terms = { acceptance_token: 'ok', permalink: 'https://example.com/policy' }
 const data = { presigned_acceptance: terms, presigned_personal_data_auth: terms }
+const config = { publicKey: 'demo', baseURL: 'https://sandbox.invalid/v1' }
 const gateway = jest.fn()
 const result = { reference: 'abc', amount: 5200000, product: 'colina', status: 'APPROVED' }
 const reply = (payload: unknown, status = 200) => ({
@@ -21,7 +22,7 @@ const reply = (payload: unknown, status = 200) => ({
   json: async () => payload,
 })
 const fetcher = jest.fn(async (url: string) => {
-  if (url.endsWith('/products')) return reply({ products, publicKey: 'demo' })
+  if (url.endsWith('/products')) return reply({ products, ...config })
   if (url.includes('merchants')) return reply({ data })
   if (url.endsWith('cards')) return reply({ data: { id: 'tok_test_123456' } })
   return gateway()
@@ -133,6 +134,18 @@ it('validates, edits and exits a review', async () => {
   fireEvent(document.querySelector('dialog')!, new Event('cancel', { cancelable: true }))
   await screen.findByText('1 disponible')
 })
+it('restores a review without persisting a payment token or restoring consent', async () => {
+  await summary()
+  cleanup()
+  open()
+  await screen.findByText('Revisa tu compra')
+  expect(screen.getByText(/Carlos Prueba/)).toBeVisible()
+  expect(screen.queryByRole('button', { name: /Pagar \$/ })).toBeNull()
+  await click('Ingresar tarjeta')
+  expect(document.querySelector('[name=card]')).toHaveValue('')
+  for (const box of await screen.findAllByRole('checkbox')) expect(box).not.toBeChecked()
+  expect(gateway).not.toHaveBeenCalled()
+})
 it('review to payment clears draft, preserves receipt access and sends no raw card', async () => {
   await summary()
   expect(JSON.stringify(sessionStorage)).not.toMatch(/424242|tok_test|cvc/)
@@ -216,9 +229,9 @@ it('handles corrupt storage and expired information', () => {
 })
 it('rejects broken token or policy contracts', async () => {
   fetcher.mockResolvedValueOnce(reply({ data: {} }))
-  await expect(tokenize('key', sample)).rejects.toThrow()
+  await expect(tokenize(config, sample)).rejects.toThrow()
   fetcher.mockResolvedValueOnce(reply({ data: { ...data, presigned_acceptance: {} } }))
-  await expect(policies('key')).rejects.toThrow()
+  await expect(policies(config)).rejects.toThrow()
 })
 const sample = {
   number: '4242424242424242',
@@ -255,7 +268,7 @@ it('keeps the key until the server confirms that no order was created', async ()
   await act(() => jest.advanceTimersByTimeAsync(1100))
   expect(screen.getByRole('alert')).toHaveTextContent('No se creó el pedido')
   expect(screen.getByRole('heading')).toHaveTextContent('Río Cali')
-  expect(sessionStorage.length).toBe(0)
+  expect(JSON.parse(sessionStorage.getItem('loma.v1')!)).toEqual({ item: 'rio' })
   expect(fetcher.mock.calls.some(([url]) => url.endsWith('/transactions'))).toBe(false)
 })
 it('lets users request another status after bounded polling', async () => {

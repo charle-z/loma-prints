@@ -50,8 +50,13 @@ export type Payment = {
   currency: string
   amount_in_cents: number
 }
+type Fulfillment = {
+  customerRecorded: boolean
+  delivery: (Pick<Receipt, 'reference' | 'product'> & { state: string }) | null
+}
 export interface Store {
   catalog(): Promise<Product[]>
+  fulfillment(pk: string): Promise<Fulfillment | undefined>
   read(pk: string): Promise<Order | 'CLOSED' | undefined>
   closeIfMissing(pk: string): Promise<void>
   reserve(o: Order, p: Product, c: Checkout['customer']): Promise<boolean>
@@ -89,8 +94,16 @@ export class CheckoutService {
     const fingerprint = hash(JSON.stringify(input))
     const held = await then(key(k), async (pk) => {
       const product = (await this.store.catalog()).find((p) => p.id === input.product)
-      if (!product) return fail('MISSING')
-      if (total(product) !== input.quoted) return fail('CHANGED')
+      const existing = async (otherwise: Failure) => {
+        const prior = await this.store.read(pk)
+        if (prior === 'CLOSED') return fail('CLOSED')
+        if (!prior) return fail(otherwise)
+        return fingerprint === prior.fingerprint
+          ? success({ order: prior, created: false })
+          : fail('REUSED')
+      }
+      if (!product) return existing('MISSING')
+      if (total(product) !== input.quoted) return existing('CHANGED')
       const order: Order = {
         pk,
         product: product.id,
@@ -103,18 +116,19 @@ export class CheckoutService {
       }
       const reserved = await this.store.reserve(order, product, input.customer)
       if (reserved) return success({ order, created: true })
-      const prior = await this.store.read(pk)
-      if (prior === 'CLOSED') return fail('CLOSED')
-      if (!prior) return fail('SOLD_OUT')
-      return fingerprint === prior.fingerprint
-        ? success({ order: prior, created: false })
-        : fail('REUSED')
+      return existing('SOLD_OUT')
     })
     return then(held, async ({ order, created }) =>
       created
         ? receipt(await this.apply(order, await this.payments.charge(order, input)))
         : receipt(order),
     )
+  }
+  async fulfillment(k: unknown) {
+    return then(key(k), async (pk) => {
+      const info = await this.store.fulfillment(pk)
+      return info ? success(info) : fail('MISSING')
+    })
   }
   async check(k: unknown, options: unknown = {}) {
     const request = recovery.safeParse(options)

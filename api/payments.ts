@@ -1,7 +1,13 @@
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
-import { baseURL, Checkout } from '../shared/checkout'
+import { Checkout } from '../shared/checkout'
 import { Payments, Order } from './checkout'
+export const baseURL = process.env.SANDBOX_URL || 'https://sandbox.invalid/v1'
+if (
+  !/^https:\/\/api-sandbox\.co\.uat\.[a-z0-9-]+\.dev\/v1$/.test(baseURL) &&
+  baseURL !== 'https://sandbox.invalid/v1'
+)
+  throw Error('Invalid sandbox URL')
 const payment = z.object({
   data: z.object({
     id: z.string().min(1).max(180),
@@ -18,6 +24,7 @@ export function credentials(config: Record<string, string | undefined> = process
     PAY_INTEGRITY: integrity = '',
   } = config
   if (
+    !process.env.SANDBOX_URL ||
     !publicKey.startsWith('pub_stagtest_') ||
     !secret.startsWith('prv_stagtest_') ||
     !integrity.startsWith('stagtest_integrity_')

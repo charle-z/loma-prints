@@ -53,6 +53,11 @@ const english = new Map<string, string>([
   [' cuotas', ' installments'],
   ['Entrega a', 'Ship to'],
   ['Pagar', 'Pay'],
+  [
+    'Aún no has pagado. Por seguridad, vuelve a ingresar la tarjeta.',
+    "You haven't paid yet. For your security, enter your card again.",
+  ],
+  ['Ingresar tarjeta', 'Enter card details'],
   ['Cambiar datos', 'Edit details'],
   ['Referencia', 'Reference'],
   [

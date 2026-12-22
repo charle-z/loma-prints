@@ -3,7 +3,7 @@ import { useDispatch, useSelector } from 'react-redux'
 import { posters, Product, Checkout, Status, money, total } from '../shared/checkout'
 import { Fields } from './Fields'
 import { catalog, transact } from './client'
-import { choose, enter, send, status, StateView, remember } from './store'
+import { choose, enter, send, status, StateView, remember, draft } from './store'
 import { Language, Switch, useLocale } from './language'
 const size = '40 × 30 cm'
 function Sheet({
@@ -102,6 +102,9 @@ function Shop() {
   const art = posters.find((p) => p.id === (preview ?? item)) ?? posters[0]
   const p = data?.products.find((p) => p.id === art.id)
   const result = receipt?.status ?? 'PENDING'
+  const saved = step === 'summary' && !order ? draft() : undefined
+  const customer = order?.customer ?? saved
+  const installments = order?.installments ?? saved?.installments
   const known = !!receipt
   const pending = result === 'PENDING' || result === 'REVIEW'
   useEffect(() => {
@@ -235,7 +238,7 @@ function Shop() {
           <p className="spec">
             {size} · {t('Papel mate de 250 g · Sin marco')}
           </p>
-          {error && step !== 'summary' && <p role="alert">{t(error)}</p>}
+          {error && (step !== 'summary' || !p) && <p role="alert">{t(error)}</p>}
           {p && (
             <>
               <p className="stock">
@@ -288,7 +291,7 @@ function Shop() {
         <Sheet step={step} key={step} close={() => home()}>
           <Fields
             product={p}
-            publicKey={data.publicKey}
+            gateway={data}
             previous={order}
             review={(o) => {
               show('')
@@ -298,7 +301,7 @@ function Shop() {
           />
         </Sheet>
       )}
-      {step === 'summary' && order && p && (
+      {step === 'summary' && customer && p && (
         <Sheet step={step} key={step} close={() => home()}>
           <h2 tabIndex={-1} id="heading">
             {t('Revisa tu compra')}
@@ -310,26 +313,39 @@ function Shop() {
               <br />
               {size}
               <br />
-              {order.installments === 1 ? t('Una cuota') : order.installments + t(' cuotas')}
+              {installments === 1 ? t('Una cuota') : installments + t(' cuotas')}
             </p>
           </div>
           <p>
             <strong>
-              {t('Entrega a')} {order.customer.name}
+              {t('Entrega a')} {customer.name}
             </strong>
             <br />
-            {order.customer.address}, {order.customer.city}
+            {customer.address}, {customer.city}
             <br />
-            {order.customer.email}
+            {customer.email}
           </p>
           <Ticket p={p} />
           {error && <p role="alert">{t(error)}</p>}
-          <button className="cta" onClick={pay}>
-            {t('Pagar')} {money(order.quoted, en)}
-          </button>
-          <button className="edit" onClick={() => dispatch(enter('form'))}>
-            {t('Cambiar datos')}
-          </button>
+          {order ? (
+            <>
+              <button className="cta" onClick={pay}>
+                {t('Pagar')} {money(order.quoted, en)}
+              </button>
+              <button className="edit" onClick={() => dispatch(enter('form'))}>
+                {t('Cambiar datos')}
+              </button>
+            </>
+          ) : (
+            <>
+              <p role="status">
+                {t('Aún no has pagado. Por seguridad, vuelve a ingresar la tarjeta.')}
+              </p>
+              <button className="cta" onClick={() => dispatch(enter('form'))}>
+                {t('Ingresar tarjeta')}
+              </button>
+            </>
+          )}
         </Sheet>
       )}
       {!preview && (step === 'status' || step === 'sending') && (

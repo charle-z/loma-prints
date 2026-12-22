@@ -23,6 +23,7 @@ function fixture(o: Order, answer: Payment | null) {
   const payments: Payments = { charge: jest.fn(), lookup: jest.fn(async () => answer) }
   const store: Store = {
     catalog: jest.fn(),
+    fulfillment: jest.fn(),
     reserve: jest.fn(),
     closeIfMissing: jest.fn(),
     due: jest.fn(),
