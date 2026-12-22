@@ -60,7 +60,8 @@
     "test:api": "node scripts/local.cjs tests/jest.cjs api",
     "test:web": "node tests/jest.cjs web",
     "e2e": "node scripts/local.cjs node_modules/@playwright/test/cli.js test",
-    "bundle": "npm run build && node scripts/pack.cjs"
+    "bundle": "npm run build && node scripts/pack.cjs",
+    "bench": "npm run build && node scripts/local.cjs tests/bench.cjs"
   },
   "overrides": {
     "parse5": "8.1.1",
