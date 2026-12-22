@@ -372,7 +372,7 @@ input[type='checkbox'] {
     margin: 10px 0;
   }
   .pliego {
-    height: clamp(145px, 31svh, 302px);
+    height: clamp(145px, 29svh, 302px);
     margin-bottom: 11px;
   }
   h1 {

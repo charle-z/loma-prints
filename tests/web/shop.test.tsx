@@ -1,0 +1,211 @@
+import '@testing-library/jest-dom'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { Provider } from 'react-redux'
+import App from '../../web/App'
+import { makeStore, draft, remember } from '../../web/store'
+import { brand, validate, tokenize, policies } from '../../web/client'
+const products = ['colina', 'rio', 'cumbre'].map((id) => ({
+  id,
+  price: 4200000,
+  shipping: 800000,
+  fee: 200000,
+  stock: 1,
+}))
+const terms = { acceptance_token: 'ok', permalink: 'https://example.com/policy' }
+const data = { presigned_acceptance: terms, presigned_personal_data_auth: terms }
+const gateway = jest.fn()
+const result = { reference: 'abc', amount: 5200000, product: 'colina', status: 'APPROVED' }
+const reply = (payload: unknown, status = 200) => ({
+  ok: status === 200,
+  status,
+  json: async () => payload,
+})
+const fetcher = jest.fn(async (url: string) => {
+  if (url.endsWith('/products')) return reply({ products, publicKey: 'demo' })
+  if (url.includes('merchants')) return reply({ data })
+  if (url.endsWith('cards')) return reply({ data: { id: 'tok_test_123456' } })
+  return gateway()
+})
+function open() {
+  const store = makeStore()
+  return render(
+    <Provider store={store}>
+      <App />
+    </Provider>,
+  )
+}
+beforeEach(() => {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true
+  }
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false
+  }
+  window.fetch = (url) => fetcher(String(url))
+  sessionStorage.clear()
+  gateway.mockReset().mockReturnValue(reply(result))
+})
+afterEach(() => {
+  jest.restoreAllMocks()
+  jest.useRealTimers()
+})
+const click = async (label: RegExp | string) =>
+  fireEvent.click(await screen.findByRole('button', { name: label }))
+const type = (name: string, value: string) =>
+  fireEvent.change(document.querySelector('[name="' + name + '"]')!, { target: { value } })
+const form = async () => {
+  open()
+  await click(/Pagar con tarjeta/)
+  await screen.findAllByRole('checkbox')
+}
+const fields = () => {
+  const values = {
+    card: '4242424242424242',
+    date: '1234',
+    cvc: '123',
+    holder: 'Prueba Demo',
+    name: 'Carlos Prueba',
+    email: 'qa@example.org',
+    city: 'Cali',
+    address: 'Calle 1',
+  }
+  Object.entries(values).forEach(([k, v]) => type(k, v))
+  for (const box of screen.getAllByRole('checkbox')) fireEvent.click(box)
+}
+const summary = async () => {
+  await form()
+  fields()
+  await click('Revisar compra')
+  await screen.findByText('Revisa tu compra')
+}
+it('selects each print and dismisses the form', async () => {
+  open()
+  await click('Río Cali')
+  expect(screen.getByRole('heading')).toHaveTextContent('Río Cali')
+  await click('Farallones')
+  await click(/Pagar con tarjeta/)
+  await click('Cerrar')
+  await screen.findByText('1 disponibles')
+})
+it('validates, edits and exits a review', async () => {
+  await form()
+  fields()
+  type('card', '1234')
+  await click('Revisar compra')
+  expect(await screen.findByRole('alert')).toHaveTextContent('número')
+  type('card', '4242424242424242')
+  await click('Revisar compra')
+  await click('Cambiar datos')
+  expect(await screen.findByDisplayValue('Cali')).toBeVisible()
+  expect(screen.getByLabelText(/Número/)).toHaveValue('')
+  fireEvent(document.querySelector('dialog')!, new Event('cancel', { cancelable: true }))
+  await screen.findByText('1 disponibles')
+})
+it('review to payment clears draft, preserves receipt access and sends no raw card', async () => {
+  await summary()
+  expect(JSON.stringify(sessionStorage)).not.toMatch(/424242|tok_test|cvc/)
+  await click(/Pagar \$/)
+  await screen.findByText('Pago aprobado')
+  expect(gateway).toHaveBeenCalledTimes(1)
+  expect(JSON.stringify(sessionStorage)).not.toMatch(/@|Calle|tok_/)
+  await click('Volver a la tienda')
+  await screen.findByText('1 disponibles')
+  expect(sessionStorage.length).toBe(0)
+})
+it('reconciles an uncertain response by key after reload', async () => {
+  remember({ step: 'sending', item: 'colina', key: 'demo' })
+  open()
+  await screen.findByText('Pago aprobado')
+  expect(gateway).toHaveBeenCalledTimes(1)
+})
+it('recovers shipping only', async () => {
+  remember({ step: 'summary', item: 'rio' }, { city: 'Cali' })
+  open()
+  expect(await screen.findByDisplayValue('Cali')).toBeVisible()
+  await screen.findAllByRole('checkbox')
+})
+it.each(['SOLD_OUT', 'CHANGED'])('stops on %s', async (code) => {
+  gateway.mockReturnValue(reply({ code }, 409))
+  await summary()
+  await click(/Pagar \$/)
+  expect(await screen.findByRole('alert')).toHaveTextContent(/disponibilidad/)
+  await screen.findByText('1 disponibles')
+})
+it('handles a missing policy and retrying unavailable catalog', async () => {
+  fetcher.mockRejectedValueOnce(Error('offline'))
+  open()
+  await click('Volver a consultar')
+  await screen.findByText('1 disponibles')
+  fetcher.mockRejectedValueOnce(Error('offline'))
+  await click(/Pagar con tarjeta/)
+  expect(await screen.findByRole('alert')).toHaveTextContent('documentos')
+})
+it('keeps the form after a tokenization error', async () => {
+  await form()
+  fields()
+  fetcher.mockRejectedValueOnce(Error('offline'))
+  await click('Revisar compra')
+  expect(await screen.findByRole('alert')).toHaveTextContent(/validar/)
+})
+it('recovers from gateway and transport delays without repeating purchase', async () => {
+  gateway
+    .mockRejectedValueOnce(Error('timeout'))
+    .mockResolvedValueOnce(reply({ ...result, status: 'PENDING' }))
+  await summary()
+  await click(/Pagar \$/)
+  await waitFor(() => expect(gateway).toHaveBeenCalledTimes(2))
+  await screen.findByText('Pago aprobado', {}, { timeout: 4000 })
+})
+it('stops before paying if tab recovery is unavailable', async () => {
+  await summary()
+  jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw Error('quota')
+  })
+  await click(/Pagar \$/)
+  await screen.findByRole('alert')
+  expect(gateway).not.toHaveBeenCalled()
+})
+it('handles corrupt storage and expired information', () => {
+  sessionStorage.setItem('loma.v1', '{')
+  expect(draft()).toEqual({})
+  expect(makeStore().getState().purchase.step).toBe('shop')
+})
+it('rejects broken token or policy contracts', async () => {
+  fetcher.mockResolvedValueOnce(reply({ data: {} }))
+  await expect(tokenize('key', sample)).rejects.toThrow()
+  fetcher.mockResolvedValueOnce(reply({ data: { ...data, presigned_acceptance: {} } }))
+  await expect(policies('key')).rejects.toThrow()
+})
+const sample = {
+  number: '4242424242424242',
+  card_holder: 'Demo',
+  exp_month: '12',
+  exp_year: '34',
+  cvc: '123',
+}
+it('detects both card networks and supports the last day of expiry', () => {
+  expect(brand('2221')).toBe('Mastercard')
+  expect(brand('55')).toBe('Mastercard')
+  expect(brand('4')).toBe('VISA')
+  expect(validate(sample, new Date(2034, 11, 31))).toBe('')
+  expect(validate(sample, new Date(2035, 0, 1))).toBeTruthy()
+})
+it.each([
+  { number: '4000000000000002' },
+  { number: '1234' },
+  { number: '4242424242424243' },
+  { exp_month: '13' },
+  { exp_year: 'ab' },
+  { cvc: 'xx' },
+  { card_holder: '' },
+])('validates %p', (diff) => expect(validate({ ...sample, ...diff })).toBeTruthy())
+it('lets users request another status after bounded polling', async () => {
+  jest.useFakeTimers()
+  remember({ step: 'status', key: 'test', item: 'colina' })
+  gateway.mockResolvedValue(reply({ ...result, status: 'PENDING' }))
+  open()
+  await act(() => jest.advanceTimersByTimeAsync(32000))
+  await click('Consultar estado')
+  await act(() => jest.advanceTimersByTimeAsync(2500))
+  expect(gateway.mock.calls.length).toBeGreaterThan(5)
+})

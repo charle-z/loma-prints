@@ -61,8 +61,8 @@ export function remember(state: State, shipping?: Partial<Shipping>) {
   }
 }
 export function makeStore() {
-  const store = configureStore({ reducer: flow.reducer, devTools: false })
-  store.subscribe(() => remember(store.getState(), draft()))
+  const store = configureStore({ reducer: { purchase: flow.reducer }, devTools: false })
+  store.subscribe(() => remember(store.getState().purchase, draft()))
   return store
 }
 export type StateView = ReturnType<ReturnType<typeof makeStore>['getState']>

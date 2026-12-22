@@ -1,0 +1,79 @@
+{
+  "info": {
+    "name": "Loma · entorno de pruebas",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "origin",
+      "value": "http://127.0.0.1:3137"
+    },
+    {
+      "key": "key",
+      "value": ""
+    },
+    {
+      "key": "token",
+      "value": ""
+    },
+    {
+      "key": "acceptance",
+      "value": ""
+    },
+    {
+      "key": "personal",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Disponibilidad",
+      "request": {
+        "method": "GET",
+        "url": "{{origin}}/api/products"
+      }
+    },
+    {
+      "name": "Comprar con token de prueba",
+      "request": {
+        "method": "POST",
+        "url": "{{origin}}/api/transactions",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{key}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"product\": \"colina\",\n  \"quoted\": 5200000,\n  \"token\": \"{{token}}\",\n  \"acceptance\": \"{{acceptance}}\",\n  \"personal\": \"{{personal}}\",\n  \"installments\": 1,\n  \"customer\": {\n    \"name\": \"Usuario Demo\",\n    \"address\": \"Calle 1\",\n    \"city\": \"Cali\",\n    \"email\": \"demo@example.org\"\n  }\n}"
+        }
+      }
+    },
+    {
+      "name": "Consultar el mismo intento",
+      "request": {
+        "method": "POST",
+        "url": "{{origin}}/api/transactions/status",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{key}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      }
+    }
+  ]
+}

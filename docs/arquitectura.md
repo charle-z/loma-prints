@@ -1,0 +1,57 @@
+# Loma · mapa de despliegue
+
+Región propuesta us-east-1. Solo datos sintéticos. El siguiente diagrama describe el diseño y no acredita que exista un despliegue.
+
+```mermaid
+flowchart LR
+  B["Móvil o escritorio"] -->|HTTPS · mismo origen| G["API Gateway HTTP API · límite por etapa"]
+  B -->|Tarjeta ficticia y llave pública| P["Entorno de pruebas del proveedor"]
+  subgraph AWS["Cuenta personal · us-east-1"]
+    G -->|Invocación restringida| F["Lambda Node.js · React estático y Nest"]
+    S["Programador · cada 5 min"] -->|Reconciliar sin repetir el cobro| F
+    F -->|IAM · consulta y escritura condicional| D[("DynamoDB · inventario y pedidos")]
+    F -->|GetParameter · arranque| K["Parameter Store · SecureString"]
+    F -->|Estado, duración, referencia aleatoria| L["CloudWatch Logs · 7 días"]
+    G --> M["Métricas de errores y latencia"]
+    F --> M
+    U["AWS Budgets · gasto mensual"] -->|50 y 100 por ciento| E["Correo privado de alertas"]
+  end
+  F -->|Token, referencia, monto y firma| P
+```
+
+## Límites
+
+- Público por HTTPS solo el sitio y las tres operaciones de compra. No hay ruta administrativa, listado de compradores o búsqueda por correo. La clave UUID de recuperación viaja en un encabezado, nunca en la URL. El comprobante muestra solo referencia, artículo, importe y estado.
+- Solo el navegador transmite el número ficticio y el CVC al tokenizador. La API rechaza campos extra. La llave pública se facilita al cliente, la privada y el secreto de integridad nunca salen del servidor. El proceso no necesita permisos de escritura en Parameter Store.
+- El rol de la función solo necesita leer su parámetro, escribir sus registros y operar su tabla e índice. Sin rol administrador, URL pública de Lambda, bases abiertas, acceso SSH, NAT ni servidores permanentes. La tabla es un servicio administrado con autorización IAM. El tráfico saliente usa TLS. Sin VPC dedicada no existe filtrado de salida a nivel de red.
+- El almacenamiento privado de artefactos de despliegue solo sirve para publicar el paquete. Nunca se suben archivos de entorno, comprobantes de UAT, el enunciado ni datos de la sesión.
+- No hay análisis de terceros ni scripts externos. La política CSP limita scripts y conexiones. Los documentos de aceptación se cargan del comercio. El sitio de pruebas no acredita cumplimiento PCI DSS. Para operar en producción habría que revisar el alcance con el adquirente, priorizar campos alojados, gestionar integridad e inventario de scripts y detección de alteraciones, accesos, retención, alertas e incidentes.
+
+## Modelo de datos
+
+Una tabla, cuatro tipos de fila. El índice disperso contiene solo los pagos pendientes. Las claves de ejemplo son esquemáticas.
+
+| PK                             | SK            | Información                                                              | Acceso                                          |
+| ------------------------------ | ------------- | ------------------------------------------------------------------------ | ----------------------------------------------- |
+| prints                         | id del afiche | Precio y tarifas en centavos, disponibilidad                             | Consulta consistente del catálogo de tres       |
+| SHA-256 de la clave de intento | payment       | Estado, referencia local y externa, importes, versión y próxima revisión | Lectura consistente y actualización condicional |
+| misma clave                    | customer      | Nombre, correo y destino ficticios                                       | Escritura conjunta con la reserva               |
+| misma clave                    | delivery      | Producto y referencia de compra asignados                                | Solo al aprobar                                 |
+| queue = pending                | due numérico  | Índice due-index de claves                                               | Consulta por vencimiento, hasta tres por ciclo  |
+
+El borrado diferido de los datos temporales no libera inventario. Cada cambio monetario se expresa en enteros. Se conserva el desglose al reservar bajo condición de precio vigente. Un pedido equivale a una unidad.
+
+## Invariantes
+
+1. Disponibles + retenidas + vendidas = inventario al iniciar. PENDING y REVIEW retienen una unidad. No hay stock negativo.
+2. Una clave de intento representa un contenido. Un cambio con la misma clave se rechaza. Solo la reserva ganadora solicita el cobro. La llamada HTTP ocurre fuera de la escritura de base de datos.
+3. Solo una respuesta con referencia, centavos, moneda e identificador coherentes puede cerrar la operación. Un estado terminal no vuelve a pendiente.
+4. APPROVED tiene una entrega única al confirmar. Un rechazo definitivo libera una vez. Una respuesta ambigua conserva la unidad. La información personal de la entrega de prueba se desecha tras el plazo de retención.
+5. Se consulta por el identificador de la pasarela con esperas crecientes y un máximo de revisiones. Si falta el identificador tras un corte, hace falta conciliación humana por referencia en el comercio. Un proceso que muere antes del envío y otro que muere después pueden dejar el mismo estado local. No se asegura ejecución exactamente una vez entre sistemas distintos.
+6. Las pestañas comparten inventario, no una identidad de comprador. Dos intentos deliberadamente diferentes constituyen dos compras. La protección de reintentos depende de conservar la clave original.
+
+## Decisiones y coste
+
+Para esta escala una sola función sirve los archivos y la API. Aprovecha HTTPS administrado, la misma política y el mismo origen. Se paga una invocación por archivo incluso si el proceso necesita arrancar en frío. Medir latencia y solicitudes estáticas antes de añadir una distribución CDN. El programador recupera operaciones con pestaña cerrada. Un cambio en el banco no modifica DynamoDB por sí mismo.
+
+Usar las métricas integradas de la etapa y de la función. Seguir 5xx, duración, throttles, invocaciones y errores. Separar la duración del proveedor del tiempo total. Los eventos de aplicación incluyen únicamente campos explícitos, sin cuerpos ni cabeceras. Buscar estados REVIEW para investigar pagos ambiguos. Las alertas de gasto se actualizan con retraso y no cortan el tráfico. Para retirar la demo, verificar los pendientes, retirar el stack y eliminar únicamente el parámetro y los artefactos de esta demo.

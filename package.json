@@ -7,6 +7,7 @@
   },
   "dependencies": {
     "@aws-sdk/client-dynamodb": "^3.1195.0",
+    "@aws-sdk/client-ssm": "^3.1195.0",
     "@aws-sdk/lib-dynamodb": "^3.1195.0",
     "@codegenie/serverless-express": "^4.17.1",
     "@nestjs/common": "^11.2.15",
@@ -58,6 +59,11 @@
     "test": "npm run test:api && npm run test:web",
     "test:api": "node scripts/local.cjs tests/jest.cjs api",
     "test:web": "node tests/jest.cjs web",
-    "e2e": "playwright test"
+    "e2e": "node scripts/local.cjs node_modules/@playwright/test/cli.js test"
+  },
+  "overrides": {
+    "parse5": "8.1.1",
+    "glob": "15.0.9",
+    "minimatch@>=7": "11.0.21"
   }
 }

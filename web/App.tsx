@@ -73,7 +73,7 @@ const copy: Record<Status, string> = {
 }
 export default function App() {
   const dispatch = useDispatch()
-  const { item, step, key, receipt } = useSelector((s: StateView) => s)
+  const { item, step, key, receipt } = useSelector((s: StateView) => s.purchase)
   const [data, setData] = useState<Awaited<ReturnType<typeof catalog>>>()
   const [error, show] = useState('')
   const [order, setOrder] = useState<Checkout>()
@@ -144,7 +144,9 @@ export default function App() {
     try {
       dispatch(status(await transact(id, order)))
     } catch (e) {
-      if (e instanceof Error && ['SOLD_OUT', 'CHANGED'].includes(e.message))
+      if (e instanceof Error && e.message === 'INVALID')
+        home('Revisa los datos de la compra antes de volver a intentar.')
+      else if (e instanceof Error && ['SOLD_OUT', 'CHANGED'].includes(e.message))
         home('Cambió la disponibilidad o el precio. Revisa el producto antes de continuar.')
       else dispatch(status(undefined))
     }
@@ -190,7 +192,7 @@ export default function App() {
           <h1>{art.name}</h1>
           <p>{art.caption}</p>
           <p className="spec">30 × 40 cm · Papel mate de 250 g · Sin marco</p>
-          {error && <p role="alert">{error}</p>}
+          {error && step !== 'summary' && <p role="alert">{error}</p>}
           {p ? (
             <>
               <div className="stock">
@@ -224,6 +226,7 @@ export default function App() {
             publicKey={data.publicKey}
             previous={order}
             review={(o) => {
+              show('')
               setOrder(o)
               dispatch(enter('summary'))
             }}
