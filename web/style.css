@@ -72,7 +72,11 @@ header {
   height: 90px;
   border-bottom: 1px solid var(--ink);
 }
+header span {
+  text-align: right;
+}
 header b {
+  white-space: nowrap;
   font:
     bold 42px/1 Georgia,
     serif;
@@ -467,6 +471,24 @@ input[type='checkbox'] {
   dialog.form {
     height: 100dvh;
     max-height: 100dvh;
+  }
+}
+@media (max-width: 355px) {
+  header b {
+    font-size: 30px;
+  }
+  header span {
+    font-size: 9px;
+    letter-spacing: 0.02em;
+  }
+  header i {
+    width: 27px;
+    height: 24px;
+    margin-right: 6px;
+  }
+  .selector img {
+    width: 30px;
+    height: 26px;
   }
 }
 @media (max-height: 610px) and (max-width: 540px) {

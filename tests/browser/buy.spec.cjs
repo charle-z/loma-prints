@@ -47,6 +47,19 @@ test('fits phone, tablet, landscape and desktop', async ({ page, browserName }) 
       .locator('main img')
       .evaluateAll((images) => Promise.all(images.map((i) => i.decode())))
     await mobile(page)
+    expect(
+      await page.locator('header').evaluate((el) => {
+        const box = el.getBoundingClientRect()
+        const mark = el.querySelector('b').getBoundingClientRect()
+        const symbol = el.querySelector('i').getBoundingClientRect()
+        return (
+          mark.top >= box.top &&
+          mark.bottom <= box.bottom &&
+          symbol.top >= box.top &&
+          mark.height < box.height
+        )
+      }),
+    ).toBe(true)
     if (width === 375) expect((await action.boundingBox()).y + 48).toBeLessThanOrEqual(667)
     if (browserName === 'chromium')
       await page.screenshot({ path: '.local/view-' + width + '.png' })
