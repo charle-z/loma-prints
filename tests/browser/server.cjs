@@ -17,7 +17,7 @@ const provider = {
       ...p,
       status: input.token.endsWith('1111')
         ? 'DECLINED'
-        : input.token.endsWith('4444')
+        : input.token === 'tok_test_pending'
           ? 'PENDING'
           : 'APPROVED',
     }

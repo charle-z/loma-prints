@@ -11,7 +11,7 @@ Se vende un afiche por pedido. La tienda muestra las unidades disponibles y calc
 ## Probar la tienda
 
 1. Elige una de las tres láminas. Pulsa **Pagar con tarjeta de crédito**.
-2. Usa únicamente información ficticia. Para una aprobación usa `4242 4242 4242 4242`. Para un rechazo, `4111 1111 1111 1111`. Usa una fecha futura, tres dígitos de prueba y un correo de ejemplo. El formulario reconoce Visa y Mastercard. El otro número de demostración sirve para comprobar la marca y el entorno de pruebas puede rechazarlo al tokenizar.
+2. Usa únicamente información ficticia. Para una aprobación usa `4242 4242 4242 4242`. Para un rechazo, `4111 1111 1111 1111`. Usa una fecha futura, tres dígitos de prueba y un correo de ejemplo. El formulario reconoce Visa y Mastercard mientras escribes. Para ver el logo de Mastercard basta con escribir `55`. Para pagar, el formulario solo envía a tokenizar las dos Visa de prueba indicadas. Una tarjeta de otra franquicia puede tener un número válido y no estar habilitada en este entorno.
 3. Revisa los documentos de aceptación. Al pulsar **Revisar compra** el navegador obtiene un token y muestra el resumen. Revisa dirección, número de cuotas y total.
 4. Confirma el pago una sola vez. La aplicación reserva una unidad, registra el intento como pendiente y solicita el cobro de prueba. Si tarda, consulta el estado con la misma referencia.
 5. Revisa el resultado y vuelve a la tienda. Una aprobación asigna una entrega. Un rechazo definitivo devuelve la unidad al inventario.
@@ -28,7 +28,7 @@ La edición reúne tres fotografías reales. Las copias para web conservan la pr
 
 ## Instalar y verificar sin credenciales
 
-Usa Node.js 22.13 o superior, npm y Java 17 o superior. Se probó con Node.js 22 y JDK 25. Descarga [DynamoDB Local](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DynamoDBLocal.DownloadingAndRunning.html), verifica la suma publicada y extrae el JAR y su directorio de bibliotecas juntos en `.local/db`. Para utilizar otra carpeta define `DYNAMO_LOCAL` con su ruta absoluta. Si Java no está en PATH configura `JAVA_HOME`.
+Usa Node.js 22.13 o superior, npm y Java 17 o superior. Descarga [DynamoDB Local v3](https://d1ni2b6xgvw0s0.cloudfront.net/v3.x/dynamodb_local_latest.zip), verifica la [suma publicada por AWS](https://d1ni2b6xgvw0s0.cloudfront.net/v3.x/dynamodb_local_latest.zip.sha256) y extrae el JAR y su directorio de bibliotecas juntos en `.local/db`. Para utilizar otra carpeta define `DYNAMO_LOCAL` con su ruta absoluta. Si Java no está en PATH configura `JAVA_HOME`. No se necesita Docker.
 
 ```sh
 npm ci --ignore-scripts
@@ -39,6 +39,12 @@ npm run e2e
 
 En Linux instala también las dependencias del sistema de Playwright si faltan. Deja libres los puertos locales 8137 y 3137. Los comandos de pruebas levantan y detienen su propia base de datos en memoria. Ejecuta los comandos en orden. La verificación compila primero el código que usa Playwright. Los casos de navegador sustituyen la pasarela con respuestas controladas.
 
+### Integración continua
+
+[GitHub Actions](.github/workflows/verify.yml) comprueba cada propuesta a `main` y cada cambio integrado. Instala el archivo de bloqueo sin scripts de instalación, ejecuta `npm audit` con umbral moderado y valida la huella de DynamoDB Local 3.3.1 antes de abrir el ZIP. La [distribución oficial](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DynamoDBLocal.DownloadingAndRunning.html) usa una URL que cambia de contenido. Si la huella cambia, revisar la versión y la suma del proveedor antes de actualizarla.
+
+El trabajo ejecuta `npm run check`, comprueba el paquete de Lambda y la plantilla con `sam validate --lint`, y prueba la tienda local en tres navegadores. Tiene permiso de lectura del repositorio, sin credenciales de nube, cobros, pruebas de carga ni despliegue automático. La aprobación, el rechazo y la recuperación de un estado pendiente se simulan de forma independiente de la detección de la marca.
+
 ### Resultados reproducibles
 
 Jest mide por separado el backend y el frontend, incluido el código compartido en ambos. El mínimo configurado para cada columna es 81 %. La suite del servidor incluye pruebas unitarias del caso de uso y pruebas de integración con DynamoDB Local.
@@ -46,7 +52,7 @@ Jest mide por separado el backend y el frontend, incluido el código compartido 
 | Área     | Casos | Sentencias |   Ramas | Funciones |  Líneas |
 | -------- | ----: | ---------: | ------: | --------: | ------: |
 | API      |    35 |    93,10 % | 83,20 % |   94,23 % | 93,93 % |
-| Interfaz |    24 |    93,85 % | 88,88 % |   92,50 % | 95,09 % |
+| Interfaz |    24 |    93,85 % | 89,09 % |   92,50 % | 95,09 % |
 
 Los 18 casos de Playwright pasan en Chromium, WebKit y Firefox, seis por motor. Incluyen cambios de idioma durante el pago, recarga, aprobación, rechazo, espera, controles HTTP y comprobaciones con axe en vistas seleccionadas. Las pruebas visuales cubren anchos de 320 a 1440 px, incluidos 375 × 667 y orientación horizontal. Los controles automáticos de accesibilidad requieren revisión manual complementaria.
 
