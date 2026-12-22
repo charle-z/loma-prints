@@ -3,6 +3,7 @@ import { useSelector } from 'react-redux'
 import { Checkout, Product, Shipping, total, money, looksLikeCard } from '../shared/checkout'
 import { brand, policies, tokenize, validate } from './client'
 import { draft, remember, StateView } from './store'
+import { useLocale } from './language'
 const field = (form: HTMLFormElement, key: string) =>
   form.elements.namedItem(key) as HTMLInputElement
 const get = (f: HTMLFormElement, k: string) => field(f, k).value.trim()
@@ -21,6 +22,7 @@ type Props = {
   previous?: Checkout
 }
 export function Fields({ product, publicKey, review, previous }: Props) {
+  const { t, en } = useLocale()
   const [terms, setTerms] = useState<Awaited<ReturnType<typeof policies>>>()
   const [error, show] = useState('')
   const [busy, wait] = useState(false)
@@ -102,26 +104,26 @@ export function Fields({ product, publicKey, review, previous }: Props) {
       }}
     >
       <h2 id="heading" tabIndex={-1}>
-        Pago y envío
+        {t('Pago y envío')}
       </h2>
-      <p className="hint">Usa los números de ejemplo y una dirección ficticia.</p>
+      <p className="hint">{t('Usa los números de ejemplo y una dirección ficticia.')}</p>
       <details>
-        <summary>Ver tarjetas de prueba</summary>
+        <summary>{t('Ver tarjetas de prueba')}</summary>
         <p>
-          Aprobada · 4242 4242 4242 4242
+          {t('Aprobada')} · 4242 4242 4242 4242
           <br />
-          Rechazada · 4111 1111 1111 1111
+          {t('Rechazada')} · 4111 1111 1111 1111
           <br />
-          Mastercard · 5555 5555 5555 4444 permite probar la detección. El entorno puede
-          rechazarla al validar.
+          Mastercard · 5555 5555 5555 4444{' '}
+          {t('permite probar la detección. El entorno puede rechazarla al validar.')}
           <br />
-          Usa una fecha futura y tres dígitos de seguridad.
+          {t('Usa una fecha futura y tres dígitos de seguridad.')}
         </p>
       </details>
       <fieldset disabled={busy}>
-        <legend>Tarjeta de crédito</legend>
+        <legend>{t('Tarjeta de crédito')}</legend>
         <label>
-          Número de tarjeta{' '}
+          {t('Número de tarjeta')}{' '}
           <strong className="issuer" data-network={issuer} aria-live="polite">
             {issuer}
           </strong>
@@ -146,12 +148,12 @@ export function Fields({ product, publicKey, review, previous }: Props) {
         </label>
         <div className="pair">
           <label>
-            Vence
+            {t('Vence')}
             <input
               name="date"
               required
               pattern="[0-9]{2}/[0-9]{2}"
-              placeholder="MM/AA"
+              placeholder={t('MM/AA')}
               maxLength={5}
               autoComplete="off"
               inputMode="numeric"
@@ -175,11 +177,11 @@ export function Fields({ product, publicKey, review, previous }: Props) {
         </div>
         <div className="pair owner">
           <label>
-            Nombre en la tarjeta
+            {t('Nombre en la tarjeta')}
             <input required name="holder" maxLength={70} autoComplete="off" />
           </label>
           <label>
-            Cuotas
+            {t('Cuotas')}
             <select name="installments" defaultValue={previous?.installments || 1}>
               {[1, 2, 3, 6, 12, 18, 24, 36].map((n) => (
                 <option key={n}>{n}</option>
@@ -189,9 +191,9 @@ export function Fields({ product, publicKey, review, previous }: Props) {
         </div>
       </fieldset>
       <fieldset disabled={busy}>
-        <legend>Envío en Colombia</legend>
+        <legend>{t('Envío en Colombia')}</legend>
         <label>
-          Nombre de quien recibe
+          {t('Nombre de quien recibe')}
           <input
             required
             autoComplete="name"
@@ -201,7 +203,7 @@ export function Fields({ product, publicKey, review, previous }: Props) {
           />
         </label>
         <label>
-          Correo electrónico
+          {t('Correo electrónico')}
           <input
             required
             type="email"
@@ -212,7 +214,7 @@ export function Fields({ product, publicKey, review, previous }: Props) {
           />
         </label>
         <label>
-          Ciudad
+          {t('Ciudad')}
           <input
             required
             autoComplete="address-level2"
@@ -222,7 +224,7 @@ export function Fields({ product, publicKey, review, previous }: Props) {
           />
         </label>
         <label>
-          Dirección de entrega
+          {t('Dirección de entrega')}
           <input
             required
             autoComplete="street-address"
@@ -231,13 +233,13 @@ export function Fields({ product, publicKey, review, previous }: Props) {
             defaultValue={customer.address}
           />
         </label>
-        {terms?.map((t, i) => (
-          <label className="consent" key={t.permalink + i}>
+        {terms?.map((term, i) => (
+          <label className="consent" key={term.permalink + i}>
             <input required type="checkbox" />
             <span>
-              {i ? 'Autorizo el ' : 'Acepto los '}
-              <a href={t.permalink} target="_blank" rel="noopener noreferrer">
-                {i ? 'tratamiento de datos personales' : 'términos del servicio'}
+              {t(i ? 'Autorizo el ' : 'Acepto los ')}
+              <a href={term.permalink} target="_blank" rel="noopener noreferrer">
+                {t(i ? 'tratamiento de datos personales' : 'términos del servicio')}
               </a>
               .
             </span>
@@ -251,13 +253,13 @@ export function Fields({ product, publicKey, review, previous }: Props) {
             el?.scrollIntoView?.({ block: 'nearest' })
           }}
         >
-          {error}
+          {t(error)}
         </p>
       )}
       <div className="next">
-        <strong>{money(total(product))} COP</strong>
+        <strong>{money(total(product), en)} COP</strong>
         <button className="cta" disabled={!terms || busy}>
-          {busy ? 'Validando tarjeta…' : 'Revisar compra'}
+          {t(busy ? 'Validando tarjeta…' : 'Revisar compra')}
         </button>
       </div>
     </form>
