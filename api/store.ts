@@ -7,7 +7,7 @@ import {
   PutCommand,
 } from '@aws-sdk/lib-dynamodb'
 import { Order, Store } from './checkout'
-import { Product, Shipping, posters } from '../shared/checkout'
+import { Product, Shipping, type posters } from '../shared/checkout'
 export const TableName = process.env.TABLE || 'loma-local'
 const client = new DynamoDBClient(
   process.env.AWS_LAMBDA_FUNCTION_NAME
@@ -189,7 +189,11 @@ export class Inventory implements Store {
   }
 }
 export async function seed() {
-  for (const [i, { id }] of posters.entries()) {
+  const stockByPrint = { colina: 12, rio: 8, cumbre: 5 } satisfies Record<
+    (typeof posters)[number]['id'],
+    number
+  >
+  for (const [id, stock] of Object.entries(stockByPrint)) {
     try {
       await db.send(
         new PutCommand({
@@ -200,7 +204,7 @@ export async function seed() {
             price: 4200000,
             fee: 200000,
             shipping: 800000,
-            stock: [12, 8, 5][i],
+            stock,
           },
           ConditionExpression: 'attribute_not_exists(pk)',
         }),

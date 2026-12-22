@@ -22,6 +22,5 @@ export default [
   {
     ...security.configs.recommended,
     files: ['web/*.{ts,tsx}', 'api/*.ts', 'shared/*.ts'],
-    rules: { ...security.configs.recommended.rules, 'security/detect-object-injection': 'off' },
   },
 ]

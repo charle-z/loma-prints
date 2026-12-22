@@ -85,8 +85,8 @@ const english = new Map<string, string>([
   ['Aprobada', 'Approved'],
   ['Rechazada', 'Declined'],
   [
-    'permite probar la detección. El entorno puede rechazarla al validar.',
-    'only tests card detection. The sandbox may decline it.',
+    'Reconocimos tu Mastercard. Para esta prueba, elige una Visa de ejemplo.',
+    'Mastercard detected. Please use a sample Visa for this test.',
   ],
   [
     'Usa una fecha futura y tres dígitos de seguridad.',
@@ -111,8 +111,8 @@ const english = new Map<string, string>([
   ['Revisar compra', 'Review order'],
   ['Revisa el número de la tarjeta.', 'Check your card number.'],
   [
-    'Usa solo las tarjetas de prueba que se indican aquí.',
-    'Use one of the test cards listed here.',
+    'Para probar el pago, usa una de las dos Visa de ejemplo.',
+    'Use one of the two sample Visa cards for this test.',
   ],
   ['Revisa la fecha de vencimiento.', 'Check the expiration date.'],
   ['El código de seguridad tiene tres dígitos.', 'Enter a three-digit security code.'],

@@ -14,6 +14,7 @@ const alive = () =>
   })
 async function run() {
   if (await alive()) throw Error('Port 8137 is busy. Use a dedicated local test database.')
+  if (process.env.AWS_LAMBDA_FUNCTION_NAME) throw Error('Local tests require a local database')
   const jar = path.resolve(process.env.DYNAMO_LOCAL || '.local/db')
   const home =
     process.env.JAVA_HOME ||

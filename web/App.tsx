@@ -71,14 +71,16 @@ function Ticket({ p }: { p: Product }) {
     </dl>
   )
 }
-const copy: Record<Status, string> = {
-  APPROVED: 'Pago aprobado',
-  DECLINED: 'Pago rechazado',
-  ERROR: 'El pago no se completó',
-  VOIDED: 'Pago anulado',
-  PENDING: 'Estamos confirmando tu pago',
-  REVIEW: 'Tu pago está en revisión',
-}
+const copy = new Map(
+  Object.entries({
+    APPROVED: 'Pago aprobado',
+    DECLINED: 'Pago rechazado',
+    ERROR: 'El pago no se completó',
+    VOIDED: 'Pago anulado',
+    PENDING: 'Estamos confirmando tu pago',
+    REVIEW: 'Tu pago está en revisión',
+  } satisfies Record<Status, string>),
+)
 export default function App() {
   return (
     <Language>
@@ -309,7 +311,7 @@ function Shop() {
       {(step === 'status' || step === 'sending') && (
         <Sheet step="status" close={pending ? undefined : () => home()}>
           <h2 tabIndex={-1} id="heading" aria-live="polite">
-            {t(copy[result])}
+            {t(copy.get(result) ?? 'Tu pago está en revisión')}
           </h2>
           {receipt && (
             <p className="receipt">

@@ -110,12 +110,9 @@ export function Fields({ product, publicKey, review, previous }: Props) {
       <details>
         <summary>{t('Ver tarjetas de prueba')}</summary>
         <p>
-          {t('Aprobada')} · 4242 4242 4242 4242
+          Visa · {t('Aprobada')} · 4242 4242 4242 4242
           <br />
-          {t('Rechazada')} · 4111 1111 1111 1111
-          <br />
-          Mastercard · 5555 5555 5555 4444{' '}
-          {t('permite probar la detección. El entorno puede rechazarla al validar.')}
+          Visa · {t('Rechazada')} · 4111 1111 1111 1111
           <br />
           {t('Usa una fecha futura y tres dígitos de seguridad.')}
         </p>
@@ -146,6 +143,11 @@ export function Fields({ product, publicKey, review, previous }: Props) {
             }}
           />
         </label>
+        {issuer === 'Mastercard' && (
+          <p role="status" className="hint">
+            {t('Reconocimos tu Mastercard. Para esta prueba, elige una Visa de ejemplo.')}
+          </p>
+        )}
         <div className="pair">
           <label>
             {t('Vence')}

@@ -60,8 +60,8 @@ export function validate(card: Card, now = new Date()) {
   }, 0)
   if (!brand(digits) || digits.length !== 16 || checksum % 10 !== 0 || !/^\d+$/.test(digits))
     return 'Revisa el número de la tarjeta.'
-  if (!['4242424242424242', '4111111111111111', '5555555555554444'].includes(digits))
-    return 'Usa solo las tarjetas de prueba que se indican aquí.'
+  if (!['4242424242424242', '4111111111111111'].includes(digits))
+    return 'Para probar el pago, usa una de las dos Visa de ejemplo.'
   if (
     !/^(0[1-9]|1[0-2])$/.test(card.exp_month) ||
     !/^\d{2}$/.test(card.exp_year) ||
