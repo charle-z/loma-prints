@@ -11,7 +11,7 @@ Se vende un afiche por pedido. La tienda muestra las unidades disponibles y calc
 ## Probar la tienda
 
 1. Elige una de las tres láminas. Pulsa **Pagar con tarjeta de crédito**.
-2. Usa únicamente información ficticia. Para una aprobación usa `4242 4242 4242 4242`. Para un rechazo, `4111 1111 1111 1111`. Usa una fecha futura, tres dígitos de prueba y un correo de ejemplo. El formulario reconoce Visa y Mastercard. El otro número de demostración sirve para comprobar la marca y el entorno de pruebas puede rechazarlo al tokenizar.
+2. Usa únicamente información ficticia. Para una aprobación usa `4242 4242 4242 4242`. Para un rechazo, `4111 1111 1111 1111`. Usa una fecha futura, tres dígitos de prueba y un correo de ejemplo. El formulario reconoce Visa y Mastercard mientras escribes. Para ver el logo de Mastercard basta con escribir `55`. Para pagar, el formulario solo envía a tokenizar las dos Visa de prueba indicadas. Una tarjeta de otra franquicia puede tener un número válido y no estar habilitada en este entorno.
 3. Revisa los documentos de aceptación. Al pulsar **Revisar compra** el navegador obtiene un token y muestra el resumen. Revisa dirección, número de cuotas y total.
 4. Confirma el pago una sola vez. La aplicación reserva una unidad, registra el intento como pendiente y solicita el cobro de prueba. Si tarda, consulta el estado con la misma referencia.
 5. Revisa el resultado y vuelve a la tienda. Una aprobación asigna una entrega. Un rechazo definitivo devuelve la unidad al inventario.

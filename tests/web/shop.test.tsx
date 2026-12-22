@@ -119,6 +119,11 @@ it('validates, edits and exits a review', async () => {
   type('card', '1234')
   await click('Revisar compra')
   expect(await screen.findByRole('alert')).toHaveTextContent('número')
+  type('card', '5555555555554444')
+  const calls = fetcher.mock.calls.length
+  await click('Revisar compra')
+  expect(await screen.findByRole('alert')).toHaveTextContent('Visa de ejemplo')
+  expect(fetcher).toHaveBeenCalledTimes(calls)
   type('card', '4242424242424242')
   await click('Revisar compra')
   await click('Cambiar datos')
