@@ -72,7 +72,11 @@ header {
   height: 90px;
   border-bottom: 1px solid var(--ink);
 }
+header span {
+  text-align: right;
+}
 header b {
+  white-space: nowrap;
   font:
     bold 42px/1 Georgia,
     serif;
@@ -113,7 +117,8 @@ main {
 .pliego {
   background: #eae2ce;
   position: relative;
-  height: clamp(505px, 73vh, 760px);
+  height: clamp(460px, 62vh, 630px);
+  container-type: size;
   display: grid;
   place-items: center;
   isolation: isolate;
@@ -133,12 +138,49 @@ main {
   inset: auto 14px 14px auto;
 }
 .poster {
-  position: absolute;
-  height: 84%;
-  width: 82%;
-  object-fit: contain;
-  filter: drop-shadow(4px 6px 1px #6c593925);
+  margin: 0;
+  width: min(84%, 111cqh);
+  aspect-ratio: 4 / 3;
+  padding: 2.3%;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  background: #fffdf4;
+  box-shadow:
+    1px 2px 3px #503a2026,
+    5px 9px 18px #503a2017;
   transform: rotate(-2deg);
+}
+.poster img {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: cover;
+}
+figcaption {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  font:
+    clamp(15px, 6.5cqh, 36px)/1 Georgia,
+    serif;
+  padding-top: 2%;
+}
+figcaption b {
+  letter-spacing: -0.06em;
+}
+figcaption em {
+  font-size: max(11px, 0.54em);
+}
+footer {
+  font-size: 12px;
+  color: #4d594c;
+  border-top: var(--rule);
+  padding: 14px 0 20px;
+  line-height: 1.6;
+}
+.selector img,
+.thumb img {
+  object-fit: cover;
 }
 .pliego small {
   position: absolute;
@@ -352,7 +394,13 @@ input[type='checkbox'] {
     margin-bottom: 15px;
   }
   .poster {
-    height: 91%;
+    width: min(82%, 115cqh);
+    padding: 3.4cqh;
+  }
+  .pliego small {
+    left: 8px;
+    bottom: 7px;
+    font-size: 9px;
   }
   h1 {
     font-size: 37px;
@@ -423,6 +471,24 @@ input[type='checkbox'] {
   dialog.form {
     height: 100dvh;
     max-height: 100dvh;
+  }
+}
+@media (max-width: 355px) {
+  header b {
+    font-size: 30px;
+  }
+  header span {
+    font-size: 9px;
+    letter-spacing: 0.02em;
+  }
+  header i {
+    width: 27px;
+    height: 24px;
+    margin-right: 6px;
+  }
+  .selector img {
+    width: 30px;
+    height: 26px;
   }
 }
 @media (max-height: 610px) and (max-width: 540px) {

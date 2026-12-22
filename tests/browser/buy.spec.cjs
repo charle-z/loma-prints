@@ -47,6 +47,19 @@ test('fits phone, tablet, landscape and desktop', async ({ page, browserName }) 
       .locator('main img')
       .evaluateAll((images) => Promise.all(images.map((i) => i.decode())))
     await mobile(page)
+    expect(
+      await page.locator('header').evaluate((el) => {
+        const box = el.getBoundingClientRect()
+        const mark = el.querySelector('b').getBoundingClientRect()
+        const symbol = el.querySelector('i').getBoundingClientRect()
+        return (
+          mark.top >= box.top &&
+          mark.bottom <= box.bottom &&
+          symbol.top >= box.top &&
+          mark.height < box.height
+        )
+      }),
+    ).toBe(true)
     if (width === 375) expect((await action.boundingBox()).y + 48).toBeLessThanOrEqual(667)
     if (browserName === 'chromium')
       await page.screenshot({ path: '.local/view-' + width + '.png' })
@@ -60,6 +73,13 @@ for (const [number, outcome] of [
 ]) {
   test('purchase ' + number.slice(-4), async ({ page, browserName }) => {
     const stock = page.getByText(/disponibles/)
+    const first = await stock.innerText()
+    if (number.endsWith('4242')) {
+      await page.getByRole('button', { name: 'Río Cali' }).click()
+      await expect(page.getByRole('heading', { name: 'Río Cali' })).toBeVisible()
+      await expect(page.locator('figure img')).toHaveAttribute('src', '/rio.webp')
+      await expect(page.getByRole('link', { name: 'Melissa Marin' })).toBeVisible()
+    }
     const before = parseInt(await stock.innerText())
     await page.getByText(/Pagar con tarjeta/).click()
     const dialog = page.getByRole('dialog')
@@ -97,7 +117,13 @@ for (const [number, outcome] of [
       /@|tok_|424242|111111|555555|Calle/,
     )
     await page.getByText('Volver a la tienda').click()
-    await expect(stock).toContainText(String(before - (outcome === 'Pago aprobado' ? 1 : 0)))
+    await expect(stock).toHaveText(
+      before - (outcome === 'Pago aprobado' ? 1 : 0) + ' disponibles',
+    )
+    if (number.endsWith('4242')) {
+      await page.getByRole('button', { name: 'San Antonio' }).click()
+      await expect(stock).toHaveText(first)
+    }
   })
 }
 test('dynamic security controls on the local application', async ({ request }) => {
