@@ -63,7 +63,7 @@ const english = new Map<string, string>([
     'El afiche sigue disponible. Si quieres, prueba con otra tarjeta de ejemplo.',
     'The print is still available. You can try a different test card.',
   ],
-  ['Pendiente de conciliación', 'Awaiting review'],
+  ['Ver estado del pago', 'View payment status'],
   ['Consultando…', 'Checking…'],
   ['Consultar estado', 'Check status'],
   ['Volver a la tienda', 'Back to the shop'],

@@ -16,7 +16,7 @@ Se vende un afiche por pedido. La tienda muestra las unidades disponibles y calc
 4. Confirma el pago una sola vez. La aplicación reserva una unidad, registra el intento como pendiente y solicita el cobro de prueba. Si tarda, consulta el estado con la misma referencia.
 5. Revisa el resultado y vuelve a la tienda. Una aprobación asigna una entrega. Un rechazo definitivo devuelve la unidad al inventario.
 
-Al recargar la pestaña antes de confirmar se recuperan producto y borrador de entrega durante 15 minutos. Por seguridad hay que ingresar de nuevo la tarjeta. Después de confirmar se guarda únicamente la selección y la clave aleatoria de recuperación en la pestaña. Si se pierde la respuesta, consultar el estado evita volver a cobrar. Cerrar la pestaña puede perder esa clave.
+Al recargar la pestaña antes de confirmar se recuperan producto y borrador de entrega durante 15 minutos. Por seguridad hay que ingresar de nuevo la tarjeta. Después de confirmar se guarda únicamente la selección y la clave aleatoria de recuperación en la pestaña. Si se pierde la respuesta, consultar el estado evita volver a cobrar. Cerrar la pestaña puede perder esa clave. Si la operación requiere revisión manual, se puede consultar el catálogo sin perder la referencia. El botón de compra se sustituye por «Ver estado del pago» mientras ese intento sigue en revisión en la pestaña.
 
 ## Fotografías de Cali
 
@@ -52,7 +52,7 @@ Jest mide por separado el backend y el frontend, incluido el código compartido 
 | Área     | Casos | Sentencias |   Ramas | Funciones |  Líneas |
 | -------- | ----: | ---------: | ------: | --------: | ------: |
 | API      |    35 |    93,10 % | 83,20 % |   94,23 % | 93,93 % |
-| Interfaz |    24 |    93,85 % | 89,09 % |   92,50 % | 95,09 % |
+| Interfaz |    24 |    93,96 % | 89,95 % |   92,59 % | 95,16 % |
 
 Los 18 casos de Playwright pasan en Chromium, WebKit y Firefox, seis por motor. Incluyen cambios de idioma durante el pago, recarga, aprobación, rechazo, espera, controles HTTP y comprobaciones con axe en vistas seleccionadas. Las pruebas visuales cubren anchos de 320 a 1440 px, incluidos 375 × 667 y orientación horizontal. Los controles automáticos de accesibilidad requieren revisión manual complementaria.
 
