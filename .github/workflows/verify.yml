@@ -37,6 +37,7 @@ jobs:
           echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
           curl -fsS --max-time 90 https://d1ni2b6xgvw0s0.cloudfront.net/v3.x/dynamodb_local_latest.zip -o "$RUNNER_TEMP/db.zip"
           echo "5b0d17dd3b4e929db64a9f624a3f96eaf0961e3cf4acece00091656aec5fc7ed  $RUNNER_TEMP/db.zip" | sha256sum -c -
+          mkdir -p .local/db
           unzip -q "$RUNNER_TEMP/db.zip" -d .local/db
       - name: Check formatting, static analysis, types, build and Jest coverage
         run: npm run check
