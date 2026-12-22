@@ -10,6 +10,7 @@ function persisted() {
     if (saved?.key && typeof saved.key === 'string')
       return { item: saved.item, step: 'status' as const, key: saved.key }
     if (saved?.until > Date.now()) return { item: saved.item, step: 'form' as const }
+    if (saved) sessionStorage.removeItem(slot)
   } catch {
     return initial
   }

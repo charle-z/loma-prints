@@ -63,6 +63,14 @@ afterAll(async () => {
   db.destroy()
   jest.restoreAllMocks()
 })
+it('rejects card numbers in customer data before any reservation', async () => {
+  const outcome = await service.pay(randomUUID(), {
+    ...input,
+    customer: { ...input.customer, address: '4111-1111-1111-1111' },
+  })
+  expect(outcome).toEqual({ ok: false, error: 'INVALID' })
+  expect(provider.charge).not.toHaveBeenCalled()
+})
 it('exposes the catalog without secrets and checks invalid requests', async () => {
   const api = http(app.getHttpServer())
   const res = await api.get('/api/products').expect(200)

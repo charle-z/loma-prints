@@ -87,6 +87,15 @@ it('selects each print and dismisses the form', async () => {
   await click('Cerrar')
   await screen.findByText('1 disponible')
 })
+it('never preserves a card accidentally entered as an address', async () => {
+  await form()
+  fields()
+  type('address', '4242 4242 4242 4242')
+  expect(JSON.stringify(sessionStorage)).not.toContain('4242')
+  await click('Revisar compra')
+  expect(await screen.findByRole('alert')).toHaveTextContent('entrega')
+  expect(gateway).not.toHaveBeenCalled()
+})
 it('validates, edits and exits a review', async () => {
   await form()
   fields()
