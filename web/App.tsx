@@ -98,7 +98,8 @@ function Shop() {
   const [attempt, reset] = useState(0)
   const [checking, check] = useState(false)
   const lock = useRef(false)
-  const art = posters.find((p) => p.id === item) ?? posters[0]
+  const [preview, browse] = useState<string>()
+  const art = posters.find((p) => p.id === (preview ?? item)) ?? posters[0]
   const p = data?.products.find((p) => p.id === art.id)
   const result = receipt?.status ?? 'PENDING'
   const known = !!receipt
@@ -144,7 +145,8 @@ function Shop() {
     lock.current = false
     setOrder(undefined)
     show(message)
-    dispatch(choose(art.id))
+    if (result === 'REVIEW') browse(item)
+    else dispatch(choose(art.id))
     setData(undefined)
     reset((n) => n + 1)
   }
@@ -205,7 +207,8 @@ function Shop() {
                 aria-label={x.name}
                 onClick={() => {
                   show('')
-                  dispatch(choose(x.id))
+                  if (preview) browse(x.id)
+                  else dispatch(choose(x.id))
                 }}
               >
                 <img src={'/' + x.id + '.webp'} alt="" width="80" height="56" />
@@ -223,7 +226,7 @@ function Shop() {
             {size} · {t('Papel mate de 250 g · Sin marco')}
           </p>
           {error && step !== 'summary' && <p role="alert">{t(error)}</p>}
-          {p ? (
+          {p && (
             <>
               <p className="stock">
                 {p.stock === 0
@@ -233,6 +236,17 @@ function Shop() {
                     : p.stock + t(' disponibles')}
               </p>
               <Ticket p={p} />
+            </>
+          )}
+          {preview ? (
+            <>
+              <button className="cta" onClick={() => browse(undefined)}>
+                {t('Ver estado del pago')}
+              </button>
+              <p className="note">{t('Tu pago está en revisión')}</p>
+            </>
+          ) : p ? (
+            <>
               <button
                 className="cta"
                 disabled={!p.stock}
@@ -308,8 +322,8 @@ function Shop() {
           </button>
         </Sheet>
       )}
-      {(step === 'status' || step === 'sending') && (
-        <Sheet step="status" close={pending ? undefined : () => home()}>
+      {!preview && (step === 'status' || step === 'sending') && (
+        <Sheet step="status" close={result === 'PENDING' ? undefined : () => home()}>
           <h2 tabIndex={-1} id="heading" aria-live="polite">
             {t(copy.get(result) ?? 'Tu pago está en revisión')}
           </h2>
@@ -331,19 +345,13 @@ function Shop() {
                   : 'El afiche sigue disponible. Si quieres, prueba con otra tarjeta de ejemplo.',
             )}
           </p>
-          {pending ? (
+          {result === 'PENDING' ? (
             <button
               className="cta"
-              disabled={step === 'sending' || checking || result === 'REVIEW'}
+              disabled={step === 'sending' || checking}
               onClick={() => reset((n) => n + 1)}
             >
-              {t(
-                result === 'REVIEW'
-                  ? 'Pendiente de conciliación'
-                  : checking
-                    ? 'Consultando…'
-                    : 'Consultar estado',
-              )}
+              {t(checking ? 'Consultando…' : 'Consultar estado')}
             </button>
           ) : (
             <button className="cta" onClick={() => home()}>
