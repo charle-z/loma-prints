@@ -10,6 +10,8 @@
     "@aws-sdk/client-ssm": "^3.1195.0",
     "@aws-sdk/lib-dynamodb": "^3.1195.0",
     "@codegenie/serverless-express": "^4.17.1",
+    "@fontsource-variable/dm-sans": "5.3.1",
+    "@fontsource-variable/fraunces": "5.3.2",
     "@nestjs/common": "^11.2.15",
     "@nestjs/core": "^11.2.15",
     "@nestjs/platform-express": "^11.2.15",
@@ -60,7 +62,7 @@
     "test:api": "node scripts/local.cjs tests/jest.cjs api",
     "test:web": "node tests/jest.cjs web",
     "e2e": "node scripts/local.cjs node_modules/@playwright/test/cli.js test",
-    "bundle": "npm run build && node scripts/pack.cjs",
+    "bundle": "npm run build && node scripts/pack.cjs && node tests/assets.cjs",
     "bench": "npm run build && node scripts/local.cjs tests/bench.cjs"
   },
   "overrides": {
