@@ -45,6 +45,8 @@ En Linux instala también las dependencias del sistema de Playwright si faltan. 
 
 El trabajo ejecuta `npm run check`, comprueba el paquete de Lambda y la plantilla con `sam validate --lint`, y prueba la tienda local en tres navegadores. Tiene permiso de lectura del repositorio, sin credenciales de nube, cobros, pruebas de carga ni despliegue automático. La aprobación, el rechazo y la recuperación de un estado pendiente se simulan de forma independiente de la detección de la marca.
 
+En el ejecutor de Linux las pruebas de navegador se ejecutan sin red externa. Se usa la [imagen de Playwright](https://playwright.dev/docs/docker) con la versión de la biblioteca y la huella de la imagen fijadas en el flujo. Al actualizar Playwright revisa ambos valores juntos. El contenedor recibe una copia temporal de los archivos de prueba y Java en modo de lectura. El despliegue no usa Docker.
+
 ### Resultados reproducibles
 
 Jest mide por separado el backend y el frontend, incluido el código compartido en ambos. El mínimo configurado para cada columna es 81 %. La suite del servidor incluye pruebas unitarias del caso de uso y pruebas de integración con DynamoDB Local.
