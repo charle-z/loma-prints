@@ -60,6 +60,13 @@ for (const [number, outcome] of [
 ]) {
   test('purchase ' + number.slice(-4), async ({ page, browserName }) => {
     const stock = page.getByText(/disponibles/)
+    const first = await stock.innerText()
+    if (number.endsWith('4242')) {
+      await page.getByRole('button', { name: 'Río Cali' }).click()
+      await expect(page.getByRole('heading', { name: 'Río Cali' })).toBeVisible()
+      await expect(page.locator('figure img')).toHaveAttribute('src', '/rio.webp')
+      await expect(page.getByRole('link', { name: 'Melissa Marin' })).toBeVisible()
+    }
     const before = parseInt(await stock.innerText())
     await page.getByText(/Pagar con tarjeta/).click()
     const dialog = page.getByRole('dialog')
@@ -97,7 +104,13 @@ for (const [number, outcome] of [
       /@|tok_|424242|111111|555555|Calle/,
     )
     await page.getByText('Volver a la tienda').click()
-    await expect(stock).toContainText(String(before - (outcome === 'Pago aprobado' ? 1 : 0)))
+    await expect(stock).toHaveText(
+      before - (outcome === 'Pago aprobado' ? 1 : 0) + ' disponibles',
+    )
+    if (number.endsWith('4242')) {
+      await page.getByRole('button', { name: 'San Antonio' }).click()
+      await expect(stock).toHaveText(first)
+    }
   })
 }
 test('dynamic security controls on the local application', async ({ request }) => {
