@@ -35,6 +35,11 @@ const dbStore = new Inventory(),
 const hashed = (k: string) => createHash('sha256').update(k).digest('hex')
 const record = async (k: string, sk: string) =>
   (await db.send(new GetCommand({ TableName, Key: { pk: hashed(k), sk } }))).Item
+const savedOrder = async (k: string) => {
+  const o = await dbStore.read(hashed(k))
+  if (!o || o === 'CLOSED') throw Error('Expected a reserved order')
+  return o
+}
 const stock = async () => (await dbStore.catalog()).find((p) => p.id === 'colina')!.stock
 const reset = async (n: number) =>
   db.send(
@@ -109,6 +114,11 @@ it('handles concurrent claims for one unit, including the HTTP contract', async 
   const k = orders[0].status === 202 ? a : b
   const result = await api.post('/api/transactions/status').set('Idempotency-Key', k).expect(200)
   expect(result.body.status).toBe('APPROVED')
+  await api
+    .post('/api/transactions/status')
+    .set('Idempotency-Key', k)
+    .send({ closeIfMissing: true })
+    .expect(200, result.body)
   expect(Object.keys(result.body).sort()).toEqual(['amount', 'product', 'reference', 'status'])
   expect((await submit(k)).body).toEqual(result.body)
   expect(await record(k, 'delivery')).toMatchObject({ reference: result.body.reference })
@@ -116,6 +126,26 @@ it('handles concurrent claims for one unit, including the HTTP contract', async 
   expect(await service.pay(k, { ...input, installments: 2 })).toMatchObject({ error: 'REUSED' })
   expect(provider.charge).toHaveBeenCalledTimes(1)
   expect(await stock()).toBe(0)
+})
+it('closes only unused keys and refuses delayed submissions without touching inventory', async () => {
+  const api = http(app.getHttpServer())
+  const k = randomUUID()
+  const path = '/api/transactions/status'
+  const status = () => api.post(path).set('Idempotency-Key', k)
+  await status().send({ closeIfMissing: 'yes' }).expect(400)
+  await status().send({}).expect(404)
+  expect(await record(k, 'payment')).toBeUndefined()
+  await status().send({ closeIfMissing: true }).expect(409, { code: 'CLOSED' })
+  await status().send({}).expect(409, { code: 'CLOSED' })
+  await api
+    .post('/api/transactions')
+    .set('Idempotency-Key', k)
+    .send(input)
+    .expect(409, { code: 'CLOSED' })
+  expect(provider.charge).not.toHaveBeenCalled()
+  expect(await stock()).toBe(1)
+  expect(await record(k, 'customer')).toBeUndefined()
+  expect(await record(k, 'payment')).toMatchObject({ closed: true, expires: expect.any(Number) })
 })
 it('accepts duplicate requests at most once even with plenty of stock', async () => {
   await reset(10)
@@ -151,7 +181,7 @@ it('recovers after closing the browser and tolerates a duplicate status update',
   const k = randomUUID()
   provider.charge.mockImplementationOnce(async (o) => payment(o, 'PENDING'))
   await service.pay(k, input)
-  const o = (await dbStore.read(hashed(k)))!
+  const o = await savedOrder(k)
   await service.check(k)
   expect(provider.lookup).not.toHaveBeenCalled()
   const clock = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 10000)
@@ -170,7 +200,7 @@ it('expires a lost response to manual review and stops polling', async () => {
   const k = randomUUID()
   provider.charge.mockImplementationOnce(async (o) => payment(o, 'PENDING'))
   await service.pay(k, input)
-  const o = (await dbStore.read(hashed(k)))!
+  const o = await savedOrder(k)
   await db.send(
     new UpdateCommand({
       TableName,

@@ -27,7 +27,8 @@ export function Fields({ product, publicKey, review, previous }: Props) {
   const [error, show] = useState('')
   const [busy, wait] = useState(false)
   const [issuer, setIssuer] = useState('')
-  const customer = previous?.customer || draft()
+  const saved = draft()
+  const customer = previous?.customer || saved
   const state = useSelector((s: StateView) => s.purchase)
   useEffect(() => {
     let live = true
@@ -94,13 +95,14 @@ export function Fields({ product, publicKey, review, previous }: Props) {
       onSubmit={submit}
       onChange={(e) => {
         const target = e.target
-        if (
-          target instanceof HTMLInputElement &&
-          ['name', 'email', 'address', 'city'].includes(target.name)
-        ) {
-          const person = shipping(e.currentTarget)
-          remember(state, Object.values(person).some(looksLikeCard) ? undefined : person)
-        }
+        if (!(target instanceof HTMLInputElement || target instanceof HTMLSelectElement)) return
+        if (!['name', 'email', 'address', 'city', 'installments'].includes(target.name)) return
+        const person = shipping(e.currentTarget)
+        const installments = Number(get(e.currentTarget, 'installments'))
+        remember(
+          state,
+          Object.values(person).some(looksLikeCard) ? undefined : { ...person, installments },
+        )
       }}
     >
       <h2 id="heading" tabIndex={-1}>
@@ -126,6 +128,7 @@ export function Fields({ product, publicKey, review, previous }: Props) {
           </strong>
           <input
             name="card"
+            type="password"
             autoComplete="off"
             required
             inputMode="numeric"
@@ -184,7 +187,10 @@ export function Fields({ product, publicKey, review, previous }: Props) {
           </label>
           <label>
             {t('Cuotas')}
-            <select name="installments" defaultValue={previous?.installments || 1}>
+            <select
+              name="installments"
+              defaultValue={previous?.installments || saved.installments || 1}
+            >
               {[1, 2, 3, 6, 12, 18, 24, 36].map((n) => (
                 <option key={n}>{n}</option>
               ))}

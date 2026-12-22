@@ -82,9 +82,12 @@ for (const [scenario, number, outcome] of [
   ['approval', '4242424242424242', 'Pago aprobado'],
   ['decline', '4111111111111111', 'Pago rechazado'],
   ['pending then reload', '4242424242424242', 'Pago aprobado'],
+  ['lost before reservation', '4242424242424242', 'No se creó el pedido'],
 ]) {
   test('purchase ' + scenario, async ({ page, browserName }) => {
     const pending = scenario === 'pending then reload'
+    const lost = scenario === 'lost before reservation'
+    if (lost) await page.route('**/api/transactions', (route) => route.abort())
     if (pending) {
       await page.route(origin + '/tokens/cards', (route) =>
         route.fulfill({ json: { data: { id: 'tok_test_pending' } } }),
@@ -113,11 +116,19 @@ for (const [scenario, number, outcome] of [
     await mobile(page)
     const fill = (name, value) => page.locator('[name="' + name + '"]').fill(value)
     await fill('email', 'loma@example.org')
+    if (pending) await page.locator('[name=installments]').selectOption('3')
     await fill('card', number)
     await page.reload()
     await expect(page.locator('[name=email]')).toHaveValue('loma@example.org')
-    await expect(page.locator('[name=card]')).toHaveValue('')
+    const card = page.locator('[name=card]')
+    await expect(card).toHaveValue('')
+    await expect(card).toHaveAttribute('type', 'password')
+    if (scenario === 'approval') {
+      await card.click()
+      await expect(card).toHaveAttribute('type', 'text')
+    }
     if (pending) {
+      await expect(page.locator('[name=installments]')).toHaveValue('3')
       await fill('card', '5555555555554444')
       await expect(dialog.getByText('Mastercard', { exact: true })).toBeVisible()
       await expect(dialog.getByRole('status')).toContainText('Visa de ejemplo')
@@ -150,6 +161,14 @@ for (const [scenario, number, outcome] of [
     expect((await sent).postData()).not.toMatch(
       /card_holder|exp_month|exp_year|"number"|"cvc"|424242|411111|555555/,
     )
+    if (lost) {
+      await expect(page.getByRole('alert')).toContainText(outcome, { timeout: 6500 })
+      await expect(stock).toHaveText(first)
+      await expect(page.getByText(/Pagar con tarjeta/)).toBeEnabled()
+      await page.reload()
+      await expect(page.getByText(/Pagar con tarjeta/)).toBeEnabled()
+      return
+    }
     if (pending) {
       await expect(page.getByText(/Referencia/)).toBeVisible()
       await page.reload()

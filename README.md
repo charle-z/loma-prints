@@ -16,7 +16,7 @@ Se vende un afiche por pedido. La tienda muestra las unidades disponibles y calc
 4. Confirma el pago una sola vez. La aplicación reserva una unidad, registra el intento como pendiente y solicita el cobro de prueba. Si tarda, consulta el estado con la misma referencia.
 5. Revisa el resultado y vuelve a la tienda. Una aprobación asigna una entrega. Un rechazo definitivo devuelve la unidad al inventario.
 
-Al recargar la pestaña antes de confirmar se recuperan producto y borrador de entrega durante 15 minutos. Por seguridad hay que ingresar de nuevo la tarjeta. Después de confirmar se guarda únicamente la selección y la clave aleatoria de recuperación en la pestaña. Si se pierde la respuesta, consultar el estado evita volver a cobrar. Cerrar la pestaña puede perder esa clave. Si la operación requiere revisión manual, se puede consultar el catálogo sin perder la referencia. El botón de compra se sustituye por «Ver estado del pago» mientras ese intento sigue en revisión en la pestaña.
+Al recargar la pestaña antes de confirmar se recuperan el afiche, las cuotas y el borrador de entrega durante 15 minutos. Por seguridad hay que ingresar de nuevo la tarjeta. Después de confirmar se guarda únicamente la selección y la clave aleatoria de recuperación en la pestaña. Si se pierde la respuesta, consultar el estado evita volver a cobrar. Cerrar la pestaña puede perder esa clave. Si la operación requiere revisión manual, se puede consultar el catálogo sin perder la referencia. El botón de compra se sustituye por «Ver estado del pago» mientras ese intento sigue en revisión en la pestaña.
 
 ## Fotografías de Cali
 
@@ -45,16 +45,18 @@ En Linux instala también las dependencias del sistema de Playwright si faltan. 
 
 El trabajo ejecuta `npm run check`, comprueba el paquete de Lambda y la plantilla con `sam validate --lint`, y prueba la tienda local en tres navegadores. Tiene permiso de lectura del repositorio, sin credenciales de nube, cobros, pruebas de carga ni despliegue automático. La aprobación, el rechazo y la recuperación de un estado pendiente se simulan de forma independiente de la detección de la marca.
 
+En el ejecutor de Linux las pruebas de navegador se ejecutan sin red externa. Se usa la [imagen de Playwright](https://playwright.dev/docs/docker) con la versión de la biblioteca y la huella de la imagen fijadas en el flujo. Al actualizar Playwright revisa ambos valores juntos. El contenedor recibe una copia temporal de los archivos de prueba y Java en modo de lectura. El despliegue no usa Docker.
+
 ### Resultados reproducibles
 
 Jest mide por separado el backend y el frontend, incluido el código compartido en ambos. El mínimo configurado para cada columna es 81 %. La suite del servidor incluye pruebas unitarias del caso de uso y pruebas de integración con DynamoDB Local.
 
 | Área     | Casos | Sentencias |   Ramas | Funciones |  Líneas |
 | -------- | ----: | ---------: | ------: | --------: | ------: |
-| API      |    35 |    93,10 % | 83,20 % |   94,23 % | 93,93 % |
-| Interfaz |    24 |    93,96 % | 89,95 % |   92,59 % | 95,16 % |
+| API      |    36 |    93,14 % | 84,56 % |   94,33 % | 94,23 % |
+| Interfaz |    25 |    94,25 % | 90,12 % |   92,68 % | 95,72 % |
 
-Los 18 casos de Playwright pasan en Chromium, WebKit y Firefox, seis por motor. Incluyen cambios de idioma durante el pago, recarga, aprobación, rechazo, espera, controles HTTP y comprobaciones con axe en vistas seleccionadas. Las pruebas visuales cubren anchos de 320 a 1440 px, incluidos 375 × 667 y orientación horizontal. Los controles automáticos de accesibilidad requieren revisión manual complementaria.
+Los 21 casos de Playwright pasan en Chromium, WebKit y Firefox, siete por motor. Incluyen cambios de idioma durante el pago, recarga, interrupción antes de reservar, aprobación, rechazo, espera, controles HTTP y comprobaciones con axe en vistas seleccionadas. Las pruebas visuales cubren anchos de 320 a 1440 px, incluidos 375 × 667 y orientación horizontal. Los controles automáticos de accesibilidad requieren revisión manual complementaria.
 
 ## Ejecutar localmente con la pasarela de pruebas
 
@@ -93,6 +95,14 @@ La colección usa por defecto el origen local. Define `key` como un UUID v4 nuev
 | `POST /api/transactions/status` | 200 con el estado. Puede conciliar una operación pendiente si ya venció la espera      |
 
 Los dos POST requieren `Idempotency-Key`. La consulta admite un cuerpo vacío `{}`. La API devuelve 400 ante datos inválidos, 404 si no encuentra el recurso y 409 por precio desactualizado, inventario agotado o reutilización de la clave con datos distintos. La consulta devuelve un comprobante sin datos de contacto. La ruta de compra admite un token y rechaza campos adicionales de tarjeta.
+
+### Si se corta la conexión al pagar
+
+Una consulta que responde `404 MISSING` solo indica que aún no se encontró el intento. Si el navegador todavía no recibió un comprobante, en la siguiente consulta de estado pide `{"closeIfMissing":true}`. La reserva y el cierre compiten por la misma clave en DynamoDB.
+
+- Si ya existe la reserva, el cierre no la modifica. Se recupera su estado sin volver a solicitar un cobro.
+- Si el cierre gana, la API responde `409 CLOSED`. La tienda avisa que no se creó el pedido y permite iniciar otro. La marca de cierre bloquea una solicitud tardía con la clave anterior. Solo lleva la clave derivada, el indicador de cierre y el vencimiento de siete días. No crea cliente o entrega ni mueve stock.
+- Si la red sigue sin responder, la tienda conserva la clave. Un error de conexión no es evidencia suficiente para volver a cobrar.
 
 ## Modelo de datos y consistencia
 

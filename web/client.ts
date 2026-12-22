@@ -14,11 +14,11 @@ async function json<T>(url: string, init?: RequestInit): Promise<T> {
   return r.json()
 }
 export const catalog = () => json<{ products: Product[]; publicKey: string }>('/api/products')
-export const transact = (key: string, order?: Checkout) =>
-  json<Receipt>(path + (order ? '' : '/status'), {
+export const transact = (key: string, body: Checkout | { closeIfMissing?: true } = {}) =>
+  json<Receipt>(path + ('token' in body ? '' : '/status'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
-    body: order ? JSON.stringify(order) : '{}',
+    body: JSON.stringify(body),
   })
 type Policy = { acceptance_token: string; permalink: string }
 export async function policies(publicKey: string) {

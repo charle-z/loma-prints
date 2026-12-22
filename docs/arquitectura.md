@@ -49,6 +49,7 @@ El borrado diferido de los datos temporales no libera inventario. Cada cambio mo
 4. APPROVED tiene una entrega única al confirmar. Un rechazo definitivo libera una vez. Una respuesta ambigua conserva la unidad. La información personal de la entrega de prueba se desecha tras el plazo de retención.
 5. Se consulta por el identificador de la pasarela con esperas crecientes y un máximo de revisiones. Si falta el identificador tras un corte, hace falta conciliación humana por referencia en el comercio. Un proceso que muere antes del envío y otro que muere después pueden dejar el mismo estado local. No se asegura ejecución exactamente una vez entre sistemas distintos.
 6. Las pestañas comparten inventario, no una identidad de comprador. Dos intentos deliberadamente diferentes constituyen dos compras. La protección de reintentos depende de conservar la clave original.
+7. Si el pedido aún no existe y el cliente necesita recuperarse de un corte, un cierre condicional ocupa la misma clave de pago que usaría la reserva. Ambos exigen que la fila no exista. Solo uno puede ganarla. La marca de cierre se elimina de forma diferida tras siete días. No se indexa para conciliación. Una consulta ordinaria de una clave desconocida no crea filas.
 
 ## Decisiones y coste
 
