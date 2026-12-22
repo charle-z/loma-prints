@@ -1,6 +1,6 @@
 # Loma · mapa de despliegue
 
-Región propuesta us-east-1. Solo datos sintéticos. El siguiente diagrama describe el diseño y no acredita que exista un despliegue.
+Región us-east-1. El sitio y la API se sirven bajo el mismo dominio. Usa solo datos ficticios.
 
 ```mermaid
 flowchart LR

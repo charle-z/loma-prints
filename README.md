@@ -1,0 +1,97 @@
+# Loma · Afiches de Cali
+
+[Abrir la tienda](https://2ta1ij7mll.execute-api.us-east-1.amazonaws.com/) · [Colección de Postman](docs/Loma.postman_collection.json) · [Arquitectura y operación](docs/arquitectura.md) · [Infraestructura](template.yaml)
+
+Se vende un afiche por pedido. La tienda muestra las unidades disponibles y calcula en pesos colombianos el afiche ($42.000), la tarifa base ($2.000) y el envío ($8.000). Total de prueba **$52.000 COP**. El servidor calcula el importe en centavos a partir de su catálogo.
+
+## Probar la tienda
+
+1. Elige una de las tres láminas. Pulsa **Pagar con tarjeta de crédito**.
+2. Usa únicamente información ficticia. Para una aprobación usa `4242 4242 4242 4242`. Para un rechazo, `4111 1111 1111 1111`. Usa una fecha futura, tres dígitos de prueba y un correo de ejemplo. El formulario reconoce Visa y Mastercard. El otro número de demostración sirve para comprobar la marca y el entorno de pruebas puede rechazarlo al tokenizar.
+3. Revisa los documentos de aceptación. Al pulsar **Revisar compra** el navegador obtiene un token y muestra el resumen. Revisa dirección, número de cuotas y total.
+4. Confirma el pago una sola vez. La aplicación reserva una unidad, registra el intento como pendiente y solicita el cobro de prueba. Si tarda, consulta el estado con la misma referencia.
+5. Revisa el resultado y vuelve a la tienda. Una aprobación asigna una entrega. Un rechazo definitivo devuelve la unidad al inventario.
+
+Al recargar la pestaña antes de confirmar se recuperan producto y borrador de entrega durante 15 minutos. Por seguridad hay que ingresar de nuevo la tarjeta. Después de confirmar se guarda únicamente la selección y la clave aleatoria de recuperación en la pestaña. Si se pierde la respuesta, consultar el estado evita volver a cobrar. Cerrar la pestaña puede perder esa clave.
+
+## Instalar y verificar sin credenciales
+
+Usa Node.js 22.13 o superior, npm y Java 17 o superior. Se probó con Node.js 22 y JDK 25. Descarga [DynamoDB Local](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DynamoDBLocal.DownloadingAndRunning.html), verifica la suma publicada y extrae el JAR y su directorio de bibliotecas juntos en `.local/db`. Para utilizar otra carpeta define `DYNAMO_LOCAL` con su ruta absoluta. Si Java no está en PATH configura `JAVA_HOME`.
+
+```sh
+npm ci --ignore-scripts
+npm run check
+npx playwright install chromium firefox webkit
+npm run e2e
+```
+
+En Linux instala también las dependencias del sistema de Playwright si faltan. Deja libres los puertos locales 8137 y 3137. Los comandos de pruebas levantan y detienen su propia base de datos en memoria. Ejecuta los comandos en orden. La verificación compila primero el código que usa Playwright. Los casos de navegador sustituyen la pasarela con respuestas controladas.
+
+### Resultados reproducibles
+
+Jest mide por separado el backend y el frontend, incluido el código compartido en ambos. El mínimo configurado para cada columna es 81 %. La suite del servidor incluye pruebas unitarias del caso de uso y pruebas de integración con DynamoDB Local.
+
+| Área     | Casos | Sentencias |   Ramas | Funciones |  Líneas |
+| -------- | ----: | ---------: | ------: | --------: | ------: |
+| API      |    34 |    92,85 % | 85,71 % |   93,75 % | 94,24 % |
+| Interfaz |    22 |    93,60 % | 88,52 % |   96,96 % | 94,32 % |
+
+Los 15 casos de Playwright pasan en Chromium, WebKit y Firefox, cinco por motor. Incluyen recarga, aprobación, rechazo, espera, controles HTTP y comprobaciones con axe en vistas seleccionadas. Las pruebas visuales cubren anchos de 320 a 1440 px, incluidos 375 × 667 y orientación horizontal. Los controles automáticos de accesibilidad requieren revisión manual complementaria.
+
+## Ejecutar localmente con la pasarela de pruebas
+
+Con la aplicación ya compilada, inicia otra instancia de DynamoDB Local para uso manual en una terminal dedicada, desde la raíz del proyecto. Este ejemplo usa memoria volátil.
+
+```sh
+java -Djava.library.path=.local/db/DynamoDBLocal_lib -jar .local/db/DynamoDBLocal.jar -sharedDb -inMemory -disableTelemetry -port 8137
+```
+
+Crea un archivo local `.env` ignorado por Git con tus propios valores de pruebas para `PAY_PUBLIC`, `PAY_PRIVATE` y `PAY_INTEGRITY`. No se admiten llaves de producción. En otra terminal ejecuta lo siguiente.
+
+```sh
+npm run build
+npm run seed
+npm start
+```
+
+Abre [la tienda local](http://127.0.0.1:3137/). La semilla inserta únicamente los productos que faltan. Al cerrar Java se pierde la información de esa sesión. Para simular compras sin contactar a la pasarela usa las pruebas de navegador.
+
+## Contrato HTTP
+
+La colección usa por defecto el origen local. Define `key` como un UUID v4 nuevo por intento. Conserva la misma clave al consultar. Para comprar desde Postman necesitas `token`, `acceptance` y `personal` válidos del entorno de pruebas. Evita exportar esos valores. Desde la tienda el navegador gestiona este paso.
+
+| Operación                       | Resultado                                                                              |
+| ------------------------------- | -------------------------------------------------------------------------------------- |
+| `GET /api/products`             | 200 con existencias, precios y llave pública de tokenización                           |
+| `POST /api/transactions`        | 202 con referencia, estado, producto e importe del intento aceptado para procesamiento |
+| `POST /api/transactions/status` | 200 con el estado. Puede conciliar una operación pendiente si ya venció la espera      |
+
+Los dos POST requieren `Idempotency-Key`. La consulta admite un cuerpo vacío `{}`. La API devuelve 400 ante datos inválidos, 404 si no encuentra el recurso y 409 por precio desactualizado, inventario agotado o reutilización de la clave con datos distintos. La consulta devuelve un comprobante sin datos de contacto. La ruta de compra admite un token y rechaza campos adicionales de tarjeta.
+
+## Modelo de datos y consistencia
+
+Una tabla DynamoDB con clave de partición `pk` y clave de ordenación `sk`. Los tres registros de un pedido comparten la huella SHA-256 de la clave de intento. El índice disperso `due-index` ordena los pendientes por su próxima hora de revisión.
+
+| Entidad     | pk                 | sk                        | Campos principales                                          |
+| ----------- | ------------------ | ------------------------- | ----------------------------------------------------------- |
+| Inventario  | prints             | identificador de producto | precio, tarifa, envío, unidades                             |
+| Transacción | huella del intento | payment                   | referencia, importe, estado, versión, identificador externo |
+| Cliente     | huella del intento | customer                  | nombre, correo, ciudad, dirección de prueba                 |
+| Entrega     | huella del intento | delivery                  | producto, referencia y asignación                           |
+
+La primera transacción de base de datos reserva una unidad y crea el pago y los datos de entrega del comprador. Solo el ganador llama a la pasarela, fuera de la operación de base de datos. Otra escritura condicional guarda el resultado y crea la entrega o devuelve la unidad. Los datos de cliente y entrega se marcan para eliminación automática a los siete días en AWS. La eliminación es asíncrona.
+
+**Invariante principal**. Las unidades disponibles, retenidas y vendidas suman el inventario inicial. Un tiempo de espera vencido por sí solo no permite concluir que el cobro falló. Si falta una respuesta fiable y se desconoce el identificador externo, la operación pasa a `REVIEW` y requiere conciliación manual. El sistema no promete ejecución exactamente una vez entre redes distintas.
+
+## Cómo orientarse en el código
+
+- `web/` agrupa la aplicación React, el estado de compra con Redux Toolkit y el cliente de tokenización. `shared/` contiene el contrato y la regla del total.
+- `api/checkout.ts` define los casos de uso y los puertos de inventario y pagos. Cada paso devuelve un resultado de éxito o de error. Un error esperado corta la secuencia antes del siguiente efecto. Las indisponibilidades de infraestructura siguen la ruta de excepción.
+- `api/store.ts` y `api/payments.ts` adaptan DynamoDB y la pasarela. `api/http.ts` traduce el contrato a HTTP con NestJS. `api/cloud.ts` conecta el mismo núcleo a Lambda y al programador.
+- `npm run check` comprueba formato, ESLint con reglas de seguridad y accesibilidad, TypeScript, compilación y Jest. `npm audit` revisa dependencias contra el registro. El alcance de la demo es de pruebas y no acredita certificación PCI DSS.
+
+## Despliegue
+
+`npm run bundle` produce únicamente el paquete de ejecución en `dist/lambda`. La plantilla AWS SAM utiliza API Gateway HTTP API, Lambda ARM64, DynamoDB bajo demanda, EventBridge Scheduler, registros de CloudWatch y un presupuesto con notificaciones. El despliegue necesita un parámetro privado SecureString con las tres variables de pruebas en JSON, un correo de alertas y autorización para crear los roles de la plantilla. Revisa los recursos y los costos antes de desplegar en otra cuenta. Invoca la función una vez con `{"task":"seed"}` para inicializar los productos. No hay una ruta HTTP de inicialización.
+
+Se usaron asistentes de programación para explorar la propuesta visual, implementar el flujo, preparar pruebas y revisar la documentación. Los resultados de las simulaciones y los del entorno de pruebas de la pasarela se distinguen en la verificación.
