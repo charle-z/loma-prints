@@ -1,0 +1,12 @@
+node_modules/
+dist/
+coverage/
+.env*
+!.env.example
+*.log
+.aws-sam/
+*.zip
+*.db
+test-results/
+playwright-report/
+.local/
