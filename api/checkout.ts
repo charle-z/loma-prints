@@ -1,0 +1,137 @@
+import { createHash, randomUUID } from 'node:crypto'
+import { z } from 'zod'
+import { Checkout, Product, Receipt, Status, posters, total } from '../shared/checkout'
+
+const text = z
+  .string()
+  .trim()
+  .min(3)
+  .max(90)
+  .regex(/^[^<>\r\n]+$/)
+const consent = z.string().min(16).max(4096)
+export const request = z.strictObject({
+  product: z.enum(posters.map((p) => p.id)),
+  quoted: z.int().positive(),
+  customer: z.strictObject({ email: z.email().max(150), name: text, address: text, city: text }),
+  installments: z.int().min(1).max(36),
+  token: z.string().regex(/^tok_(stagtest|test)_[\w-]{4,150}$/),
+  acceptance: consent,
+  personal: consent,
+})
+export type Order = Receipt & {
+  pk: string
+  fingerprint: string
+  remote?: string
+  due?: number
+  checks: number
+}
+export type Payment = {
+  id: string
+  status: Exclude<Status, 'REVIEW'>
+  reference: string
+  currency: string
+  amount_in_cents: number
+}
+export interface Store {
+  catalog(): Promise<Product[]>
+  read(pk: string): Promise<Order | undefined>
+  reserve(o: Order, p: Product, c: Checkout['customer']): Promise<boolean>
+  save(o: Order, next: Order): Promise<Order>
+  due(now: number): Promise<string[]>
+}
+export interface Payments {
+  charge(order: Order, input: Checkout): Promise<Payment | null>
+  lookup(id: string): Promise<Payment | null>
+}
+export type Failure = 'INVALID' | 'MISSING' | 'SOLD_OUT' | 'CHANGED' | 'REUSED'
+type Result<T> = { ok: true; value: T } | { ok: false; error: Failure }
+const success = <T>(value: T): Result<T> => ({ ok: true, value })
+const fail = (error: Failure): Result<never> => ({ ok: false, error })
+async function then<T, U>(
+  result: Result<T>,
+  step: (v: T) => Promise<Result<U>>,
+): Promise<Result<U>> {
+  return result.ok ? step(result.value) : result
+}
+const hash = (s: string) => createHash('sha256').update(s).digest('hex')
+const receipt = ({ reference, status, amount, product }: Order) =>
+  success<Receipt>({ reference, status, amount, product })
+const key = (k: unknown) =>
+  z.uuidv4().safeParse(k).success ? success(hash(String(k))) : fail('INVALID')
+export class CheckoutService {
+  constructor(
+    readonly store: Store,
+    private payments: Payments,
+  ) {}
+  async pay(k: unknown, data: unknown) {
+    const parsed = request.safeParse(data)
+    if (!parsed.success) return fail('INVALID')
+    const input = parsed.data
+    const fingerprint = hash(JSON.stringify(input))
+    const held = await then(key(k), async (pk) => {
+      const product = (await this.store.catalog()).find((p) => p.id === input.product)
+      if (!product) return fail('MISSING')
+      if (total(product) !== input.quoted) return fail('CHANGED')
+      const order: Order = {
+        pk,
+        product: product.id,
+        status: 'PENDING',
+        amount: total(product),
+        fingerprint,
+        checks: 0,
+        reference: randomUUID(),
+        due: Date.now() + 30000,
+      }
+      const reserved = await this.store.reserve(order, product, input.customer)
+      if (reserved) return success({ order, created: true })
+      const prior = await this.store.read(pk)
+      if (!prior) return fail('SOLD_OUT')
+      return fingerprint === prior.fingerprint
+        ? success({ order: prior, created: false })
+        : fail('REUSED')
+    })
+    return then(held, async ({ order, created }) =>
+      created
+        ? receipt(await this.apply(order, await this.payments.charge(order, input)))
+        : receipt(order),
+    )
+  }
+  async check(k: unknown) {
+    return then(key(k), async (pk) => {
+      const o = await this.refresh(pk)
+      return o ? receipt(o) : fail('MISSING')
+    })
+  }
+  async refresh(pk: string) {
+    const o = await this.store.read(pk)
+    if (!o || o.status !== 'PENDING' || !o.due || o.due > Date.now()) return o
+    return this.apply(o, o.remote ? await this.payments.lookup(o.remote) : null)
+  }
+  private async apply(o: Order, p: Payment | null) {
+    let status: Status = 'REVIEW'
+    let remote = o.remote
+    if (
+      p &&
+      p.reference === o.reference &&
+      p.amount_in_cents === o.amount &&
+      p.currency === 'COP' &&
+      (!remote || p.id === remote)
+    ) {
+      status = p.status
+      remote = p.id
+    } else if (!p && remote) status = 'PENDING'
+    const checks = o.checks + 1
+    if (status === 'PENDING' && checks > 16) status = 'REVIEW'
+    const due =
+      status === 'PENDING' ? Date.now() + Math.min(60000, 1000 * 2 ** checks) : undefined
+    const result = await this.store.save(o, { ...o, status, remote, due, checks })
+    console.info(
+      JSON.stringify({ event: 'payment', reference: o.reference, status: result.status, checks }),
+    )
+    return result
+  }
+  async reconcile() {
+    const ids = await this.store.due(Date.now())
+    for (const pk of ids) await this.refresh(pk)
+  }
+}
