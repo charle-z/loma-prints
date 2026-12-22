@@ -45,7 +45,7 @@ En Linux instala también las dependencias del sistema de Playwright si faltan. 
 
 El trabajo ejecuta `npm run check`, comprueba el paquete de Lambda y la plantilla con `sam validate --lint`, y prueba la tienda local en tres navegadores. Tiene permiso de lectura del repositorio, sin credenciales de nube, cobros, pruebas de carga ni despliegue automático. La aprobación, el rechazo y la recuperación de un estado pendiente se simulan de forma independiente de la detección de la marca.
 
-En el ejecutor de Linux las pruebas de navegador se ejecutan sin red externa. Se usa la [imagen de Playwright](https://playwright.dev/docs/docker) con la versión de la biblioteca y la huella de la imagen fijadas en el flujo. Al actualizar Playwright revisa ambos valores juntos. El contenedor recibe una copia temporal de los archivos de prueba y Java en modo de lectura. El despliegue no usa Docker.
+En el ejecutor de Linux las pruebas de navegador se ejecutan sin red externa. Se usa la [imagen de Playwright](https://playwright.dev/docs/docker) con la versión de la biblioteca y la huella de la imagen fijadas en el flujo. Al actualizar Playwright revisa ambos valores juntos. El contenedor recibe una copia temporal de los archivos de prueba y Java en modo de lectura. El contenedor se ejecuta sin capacidades de Linux, con la raíz de solo lectura y espacio temporal limitado. El despliegue no usa Docker.
 
 ### Resultados reproducibles
 
@@ -53,10 +53,12 @@ Jest mide por separado el backend y el frontend, incluido el código compartido 
 
 | Área     | Casos | Sentencias |   Ramas | Funciones |  Líneas |
 | -------- | ----: | ---------: | ------: | --------: | ------: |
-| API      |    29 |    92,16 % | 84,02 % |   95,08 % | 93,33 % |
+| API      |    34 |    92,77 % | 85,46 % |   95,08 % | 93,56 % |
 | Interfaz |    26 |    93,33 % | 90,42 % |   92,94 % | 94,89 % |
 
-Los 14 casos de `npm run test:integration` verifican el contrato HTTP y las escrituras en DynamoDB Local. Cubren, entre otros, dos compradores que disputan el último afiche, una clave repetida, la entrega tras aprobación y la devolución del inventario tras rechazo. Se ejecutan después de medir cobertura y sus líneas no suman en la tabla.
+Los 17 casos de `npm run test:integration` verifican el contrato HTTP y las escrituras en DynamoDB Local. Cubren, entre otros, dos compradores que disputan el último afiche, una clave repetida, la entrega tras aprobación y la devolución del inventario tras rechazo. Fuerzan una segunda confirmación mientras la primera espera a la pasarela y comprueban que una respuesta tardía no revierta una aprobación. También simulan una caída antes de solicitar el cobro y la pérdida de la respuesta del almacén antes y después de guardar una aprobación. Se ejecutan después de medir cobertura y sus líneas no suman en la tabla.
+
+La suite de API incluye una prueba de propiedades con 250 secuencias reproducibles (semilla 42736). Combina esperas, respuestas inconsistentes y estados finales para comprobar que la conciliación conserva el identificador, deja de escribir al llegar a un estado terminal y nunca solicita otro cobro.
 
 Los 21 casos de Playwright pasan en Chromium, WebKit y Firefox, siete por motor. Incluyen cambios de idioma durante el pago, recarga, interrupción antes de reservar, aprobación, rechazo, espera, controles HTTP y comprobaciones con axe en vistas seleccionadas. Las pruebas visuales cubren anchos de 320 a 1440 px, incluidos 375 × 667 y orientación horizontal. Los controles automáticos de accesibilidad requieren revisión manual complementaria.
 

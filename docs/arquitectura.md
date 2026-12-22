@@ -51,8 +51,16 @@ El borrado diferido de los datos temporales no libera inventario. Cada cambio mo
 6. Las pestañas comparten inventario, no una identidad de comprador. Dos intentos deliberadamente diferentes constituyen dos compras. La protección de reintentos depende de conservar la clave original.
 7. Si el pedido aún no existe y el cliente necesita recuperarse de un corte, un cierre condicional ocupa la misma clave de pago que usaría la reserva. Ambos exigen que la fila no exista. Solo uno puede ganarla. La marca de cierre se elimina de forma diferida tras siete días. No se indexa para conciliación. Una consulta ordinaria de una clave desconocida no crea filas.
 
+## Si se interrumpe un pago
+
+Cada cinco minutos se revisan hasta tres pedidos vencidos. Si uno falla, el proceso continúa con los demás e informa cuántos seleccionó y cuántos fallaron. Esa capacidad es para la demo. Con tres fallos persistentes al principio de la cola, los pedidos siguientes podrían esperar indefinidamente. Antes de aumentar el tráfico hay que revisar la antigüedad del pendiente más viejo y atender los errores recurrentes.
+
+Se configura una ventana de recuperación de un día en DynamoDB. Si hay que restaurar, detener nuevas escrituras y el programador, restaurar en una tabla aparte y comparar pedidos, reservas y entregas con los movimientos posteriores al punto elegido. Conciliar las diferencias por referencia con la pasarela antes de cambiar de tabla. Verificar permisos, índice y vencimientos y reactivar el tráfico solo cuando el saldo cuadre. Restaurar una tabla no revierte cobros externos.
+
 ## Decisiones y coste
 
 Para esta escala una sola función sirve los archivos y la API. Aprovecha HTTPS administrado, la misma política y el mismo origen. Se paga una invocación por archivo incluso si el proceso necesita arrancar en frío. Medir latencia y solicitudes estáticas antes de añadir una distribución CDN. El programador recupera operaciones con pestaña cerrada. Un cambio en el banco no modifica DynamoDB por sí mismo.
+
+El registro de acceso de la API conserva siete días de identificadores de solicitud, estado HTTP y latencia. Tanto los registros como las copias continuas pueden generar cargos.
 
 Usar las métricas integradas de la etapa y de la función. Seguir 5xx, duración, throttles, invocaciones y errores. Separar la duración del proveedor del tiempo total. Los eventos de aplicación incluyen únicamente campos explícitos, sin cuerpos ni cabeceras. Buscar estados REVIEW para investigar pagos ambiguos. Las alertas de gasto se actualizan con retraso y no cortan el tráfico. Para retirar la demo, verificar los pendientes, retirar el stack y eliminar únicamente el parámetro y los artefactos de esta demo.
