@@ -204,3 +204,34 @@ it('signs requests, bounds failures, and never automatically retries a charge', 
   expect(await gateway.charge(o, input)).toBeNull()
   expect(send).toHaveBeenCalledTimes(3)
 })
+it('conserves every unit after each prefix of a mixed event history', async () => {
+  const history = [
+    'DECLINED',
+    'APPROVED',
+    'ERROR',
+    'PENDING',
+    'APPROVED',
+    'VOIDED',
+    'REVIEW',
+  ] as const
+  await reset(6)
+  let held = 0,
+    sold = 0
+  for (const state of history) {
+    const id = randomUUID()
+    provider.charge.mockImplementationOnce(async (o) =>
+      state === 'REVIEW' ? null : payment(o, state),
+    )
+    const first = await service.pay(id, input)
+    expect(first).toMatchObject({ value: { status: state } })
+    expect(await service.pay(id, input)).toEqual(first)
+    const delivery = await record(id, 'delivery')
+    expect(!!delivery).toBe(state === 'APPROVED')
+    if (delivery) sold++
+    if (state === 'PENDING' || state === 'REVIEW') held++
+    const units = await stock()
+    expect(units).toBeGreaterThanOrEqual(0)
+    expect(units + held + sold).toBe(6)
+  }
+  expect(provider.charge).toHaveBeenCalledTimes(history.length)
+})

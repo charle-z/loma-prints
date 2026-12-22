@@ -27,5 +27,7 @@ const provider = {
   },
 }
 setup()
-  .then(() => application(new CheckoutService(new Inventory(), provider), 'demo', 'dist/site'))
+  .then(() =>
+    application(new CheckoutService(new Inventory(), provider), 'demo', 'dist/lambda/site'),
+  )
   .then((app) => app.listen(3137, '127.0.0.1'))
