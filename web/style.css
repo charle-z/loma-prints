@@ -1,3 +1,18 @@
+.issuer[data-network='VISA'] {
+  color: #192e79;
+  letter-spacing: -0.055em;
+  font: bold italic 18px Arial;
+}
+.issuer[data-network='Mastercard']::before {
+  content: '';
+  display: inline-block;
+  background: #c92415;
+  border-radius: 50%;
+  height: 13px;
+  width: 13px;
+  margin: 0 14px 0 5px;
+  box-shadow: 8px 0 #ef9305;
+}
 * {
   box-sizing: border-box;
 }

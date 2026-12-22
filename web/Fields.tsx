@@ -23,6 +23,7 @@ export function Fields({ product, publicKey, review, previous }: Props) {
   const [error, show] = useState('')
   const [busy, wait] = useState(false)
   const [number, setNumber] = useState('')
+  const issuer = brand(number.replaceAll(' ', ''))
   const customer = previous?.customer || draft()
   const state = useSelector((s: StateView) => s.purchase)
   useEffect(() => {
@@ -84,7 +85,14 @@ export function Fields({ product, publicKey, review, previous }: Props) {
   return (
     <form
       onSubmit={submit}
-      onChange={(e) => remember(state, shipping(new FormData(e.currentTarget)))}
+      onChange={(e) => {
+        const target = e.target
+        if (
+          target instanceof HTMLInputElement &&
+          ['name', 'email', 'address', 'city'].includes(target.name)
+        )
+          remember(state, shipping(new FormData(e.currentTarget)))
+      }}
     >
       <h2 id="heading">Pago y envío</h2>
       <p className="hint">Usa datos ficticios. La tarjeta se valida en el entorno de pruebas.</p>
@@ -95,7 +103,8 @@ export function Fields({ product, publicKey, review, previous }: Props) {
           <br />
           Rechazada · 4111 1111 1111 1111
           <br />
-          Otro resultado · 5555 5555 5555 4444
+          Mastercard · 5555 5555 5555 4444 permite probar la detección. El entorno puede
+          rechazarla al validar.
           <br />
           Usa una fecha futura y tres dígitos de seguridad.
         </p>
@@ -104,7 +113,9 @@ export function Fields({ product, publicKey, review, previous }: Props) {
         <legend>01 / Tarjeta</legend>
         <label>
           Número de tarjeta{' '}
-          <strong aria-live="polite">{brand(number.replaceAll(' ', ''))}</strong>
+          <strong className="issuer" data-network={issuer} aria-live="polite">
+            {issuer}
+          </strong>
           <input
             name="card"
             autoComplete="off"
@@ -220,7 +231,16 @@ export function Fields({ product, publicKey, review, previous }: Props) {
           </label>
         ))}
       </fieldset>
-      {error && <p role="alert">{error}</p>}
+      {error && (
+        <p
+          role="alert"
+          ref={(el) => {
+            el?.scrollIntoView?.({ block: 'nearest' })
+          }}
+        >
+          {error}
+        </p>
+      )}
       <button className="cta" disabled={!terms || busy}>
         {busy ? 'Validando tarjeta…' : 'Revisar compra'}
       </button>
