@@ -51,16 +51,28 @@ test('fits phone, tablet, landscape and desktop', async ({ page, browserName }) 
       await page.locator('header').evaluate((el) => {
         const box = el.getBoundingClientRect()
         const mark = el.querySelector('b').getBoundingClientRect()
-        const symbol = el.querySelector('i').getBoundingClientRect()
+        const symbol = el.querySelector('span').getBoundingClientRect()
         return (
           mark.top >= box.top &&
           mark.bottom <= box.bottom &&
           symbol.top >= box.top &&
+          symbol.bottom <= box.bottom &&
+          symbol.left >= mark.right &&
           mark.height < box.height
         )
       }),
     ).toBe(true)
-    if (width === 375) expect((await action.boundingBox()).y + 48).toBeLessThanOrEqual(667)
+    if (width === 375) {
+      await page.evaluate(() => document.fonts.ready.then(() => true))
+      for (const name of ['Río Cali', 'Farallones', 'San Antonio']) {
+        await page.getByRole('button', { name }).click()
+        await page.locator('figure img').evaluate((i) => i.decode())
+        const bounds = await action.boundingBox()
+        expect(bounds.y + bounds.height).toBeLessThanOrEqual(height)
+        if (browserName === 'chromium')
+          await page.screenshot({ path: '.local/shop-' + name.split(' ')[0] + '.png' })
+      }
+    }
     if (browserName === 'chromium')
       await page.screenshot({ path: '.local/view-' + width + '.png' })
   }
@@ -84,6 +96,14 @@ for (const [number, outcome] of [
     await page.getByText(/Pagar con tarjeta/).click()
     const dialog = page.getByRole('dialog')
     await expect(dialog).toBeVisible()
+    await expect(dialog.getByRole('heading')).toBeFocused()
+    expect(
+      await dialog
+        .locator('.language')
+        .evaluate((el) => parseFloat(getComputedStyle(el).fontSize)),
+    ).toBeLessThanOrEqual(16)
+    if (browserName === 'chromium' && number.endsWith('4242'))
+      await page.screenshot({ path: '.local/payment-form.png' })
     await mobile(page)
     const fill = (name, value) => page.locator('[name="' + name + '"]').fill(value)
     await fill('email', 'loma@example.org')
@@ -101,22 +121,36 @@ for (const [number, outcome] of [
     await fill('name', 'Prueba Demo')
     await fill('city', 'Cali')
     await fill('address', 'Calle de ejemplo 42')
+    await expect(page.locator('[name=card]')).toHaveAttribute('type', 'password')
+    await expect(page.locator('[name=cvc]')).toHaveAttribute('type', 'password')
+    expect(await page.evaluate(() => JSON.stringify(sessionStorage))).not.toMatch(
+      /tok_|"card"|"date"|"holder"|"cvc"|424242|411111|555555/,
+    )
     for (const box of await page.getByRole('checkbox').all()) await box.check()
     if (number.endsWith('4242')) await a11y(page)
     await page.getByText('Revisar compra').click()
     await expect(page.getByText('Revisa tu compra')).toBeVisible()
+    await expect(dialog).toContainText('40 × 30 cm')
+    if (number.endsWith('4242')) await a11y(page)
     if (browserName === 'chromium') await page.screenshot({ path: '.local/summary.png' })
     await mobile(page)
+    const sent = page.waitForRequest((r) => new URL(r.url()).pathname === '/api/transactions')
     await page.getByRole('button', { name: /Pagar \$/ }).click()
+    expect((await sent).postData()).not.toMatch(
+      /card_holder|exp_month|exp_year|"number"|"cvc"|424242|411111|555555/,
+    )
     if (number.endsWith('4444')) {
       await expect(page.getByText(/Referencia/)).toBeVisible()
       await page.reload()
     }
     await expect(page.getByText(outcome)).toBeVisible({ timeout: 12000 })
+    if (browserName === 'chromium')
+      await page.screenshot({ path: '.local/result-' + number.slice(-4) + '.png' })
+    if (number.endsWith('4242')) await a11y(page)
     expect(await page.evaluate(() => JSON.stringify(sessionStorage))).not.toMatch(
       /@|tok_|424242|111111|555555|Calle/,
     )
-    await page.getByText('Volver a la tienda').click()
+    await page.getByRole('button', { name: 'Volver a la tienda', exact: true }).click()
     await expect(stock).toHaveText(
       before - (outcome === 'Pago aprobado' ? 1 : 0) + ' disponibles',
     )
@@ -126,6 +160,47 @@ for (const [number, outcome] of [
     }
   })
 }
+test('English checkout keeps the selected print and delivery across a language change', async ({
+  page,
+  browserName,
+}) => {
+  await page.getByRole('button', { name: 'Farallones' }).click()
+  await page.getByRole('button', { name: 'English' }).click()
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+  await expect(page.getByText('Total in COP')).toBeVisible()
+  if (browserName === 'chromium') await page.screenshot({ path: '.local/en.png', fullPage: true })
+  await page.getByRole('button', { name: /Pay by credit/ }).click()
+  const modal = page.getByRole('dialog')
+  for (const [field, value] of Object.entries({
+    name: 'Demo User',
+    email: 'demo@example.org',
+    address: 'Av. Prueba 4',
+    city: 'Cali',
+  }))
+    await page.locator('[name="' + field + '"]').fill(value)
+  await modal.getByRole('button', { name: 'Español' }).click()
+  await expect(page.getByLabel('Ciudad')).toHaveValue('Cali')
+  await modal.getByRole('button', { name: 'English' }).click()
+  await page.reload()
+  await expect(page.getByLabel('City')).toHaveValue('Cali')
+  await expect(page.getByText('Payment and shipping')).toBeVisible()
+  for (const [field, value] of Object.entries({
+    card: '4111111111111111',
+    date: '1233',
+    cvc: '123',
+    holder: 'Demo User',
+  }))
+    await page.locator('[name="' + field + '"]').fill(value)
+  for (const box of await page.getByRole('checkbox').all()) await box.check()
+  await page.getByRole('button', { name: 'Review order' }).click()
+  await expect(modal).toContainText('Farallones')
+  await expect(modal).toContainText('40 × 30 cm')
+  await mobile(page)
+  await page.getByRole('button', { name: 'Pay $52,000' }).click()
+  await expect(modal.getByText('Payment declined')).toBeVisible()
+  await page.getByRole('button', { name: 'Back to the shop' }).click()
+  await expect(page.getByRole('heading', { name: 'Farallones' })).toBeVisible()
+})
 test('dynamic security controls on the local application', async ({ request }) => {
   for (const url of ['/', '/api/products']) {
     const r = await request.get(url)
@@ -133,6 +208,12 @@ test('dynamic security controls on the local application', async ({ request }) =
     expect(r.headers()['x-content-type-options']).toBe('nosniff')
     expect(r.headers()['strict-transport-security']).toBeTruthy()
     expect(r.headers()['x-powered-by']).toBeUndefined()
+    const policy = r.headers()['content-security-policy']
+    expect(policy).toContain("form-action 'none'")
+    expect(policy).toContain("script-src 'self'")
+    expect(policy).not.toMatch(/unsafe-inline|unsafe-eval/)
+    expect(r.headers()['referrer-policy']).toBe('no-referrer')
+    expect(r.headers()['permissions-policy']).toContain('camera=()')
     expect(await r.text()).not.toMatch(/PAY_PRIVATE|PAY_INTEGRITY/)
   }
   const r = await request.post('/api/transactions', {
