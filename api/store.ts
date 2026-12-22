@@ -47,6 +47,31 @@ export class Inventory implements Store {
       shipping,
     }))
   }
+  async fulfillment(pk: string) {
+    const { Items = [] } = await db.send(
+      new QueryCommand({
+        TableName,
+        KeyConditionExpression: 'pk = :pk',
+        ExpressionAttributeValues: { ':pk': pk },
+        ProjectionExpression: 'sk, #r, #p, #s, #e',
+        ExpressionAttributeNames: {
+          '#r': 'reference',
+          '#s': 'state',
+          '#p': 'product',
+          '#e': 'expires',
+        },
+        ConsistentRead: true,
+      }),
+    )
+    const now = Math.floor(Date.now() / 1000)
+    const active = Items.filter((x) => x.sk !== 'payment' && x.expires > now)
+    if (!active.length) return undefined
+    const row = active.find((x) => x.sk === 'delivery')
+    return {
+      customerRecorded: active.some((x) => x.sk === 'customer'),
+      delivery: row ? { reference: row.reference, product: row.product, state: row.state } : null,
+    }
+  }
   async read(pk: string) {
     const { Item } = await db.send(
       new GetCommand({ TableName, Key: row(pk), ConsistentRead: true }),

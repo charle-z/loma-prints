@@ -1,4 +1,4 @@
-import { baseURL, path, Checkout, Product, Receipt } from '../shared/checkout'
+import { path, Checkout, Product, Receipt } from '../shared/checkout'
 async function json<T>(url: string, init?: RequestInit): Promise<T> {
   const r = await fetch(url, {
     ...init,
@@ -13,7 +13,8 @@ async function json<T>(url: string, init?: RequestInit): Promise<T> {
   }
   return r.json()
 }
-export const catalog = () => json<{ products: Product[]; publicKey: string }>('/api/products')
+export type Gateway = { publicKey: string; baseURL: string }
+export const catalog = () => json<Gateway & { products: Product[] }>('/api/products')
 export const transact = (key: string, body: Checkout | { closeIfMissing?: true } = {}) =>
   json<Receipt>(path + ('token' in body ? '' : '/status'), {
     method: 'POST',
@@ -21,7 +22,7 @@ export const transact = (key: string, body: Checkout | { closeIfMissing?: true }
     body: JSON.stringify(body),
   })
 type Policy = { acceptance_token: string; permalink: string }
-export async function policies(publicKey: string) {
+export async function policies({ publicKey, baseURL }: Gateway) {
   const { data } = await json<{
     data: { presigned_acceptance: Policy; presigned_personal_data_auth: Policy }
   }>(baseURL + '/merchants/' + encodeURIComponent(publicKey))
@@ -37,7 +38,7 @@ export type Card = {
   cvc: string
   card_holder: string
 }
-export async function tokenize(publicKey: string, card: Card) {
+export async function tokenize({ publicKey, baseURL }: Gateway, card: Card) {
   const result = await json<{ data: { id: string } }>(baseURL + '/tokens/cards', {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + publicKey, 'Content-Type': 'application/json' },

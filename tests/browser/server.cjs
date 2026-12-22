@@ -1,3 +1,4 @@
+process.env.SANDBOX_URL = 'https://sandbox.invalid/v1'
 const { application } = require('../../dist/api/http')
 const { CheckoutService } = require('../../dist/api/checkout')
 const { setup } = require('../../dist/api/seed')

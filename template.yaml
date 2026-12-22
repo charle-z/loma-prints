@@ -2,6 +2,9 @@ AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
 Description: Loma prints - sandbox storefront
 Parameters:
+  SandboxUrl:
+    Type: String
+    AllowedPattern: 'https://api-sandbox\.co\.uat\.[a-z0-9-]+\.dev/v1'
   AlertEmail:
     Type: String
     NoEcho: true
@@ -87,6 +90,7 @@ Resources:
         Variables:
           TABLE: !Ref Inventory
           PARAMETER: !Ref ConfigPath
+          SANDBOX_URL: !Ref SandboxUrl
           NODE_ENV: production
       Events:
         Request:
