@@ -1,0 +1,229 @@
+import { useState, useEffect, FormEvent } from 'react'
+import { useSelector } from 'react-redux'
+import { Checkout, Product, Shipping, total } from '../shared/checkout'
+import { brand, policies, tokenize, validate } from './client'
+import { draft, remember, StateView } from './store'
+const get = (f: FormData, k: string) => String(f.get(k) || '').trim()
+function shipping(f: FormData): Shipping {
+  return {
+    name: get(f, 'name'),
+    email: get(f, 'email'),
+    city: get(f, 'city'),
+    address: get(f, 'address'),
+  }
+}
+type Props = {
+  product: Product
+  publicKey: string
+  review: (order: Checkout) => void
+  previous?: Checkout
+}
+export function Fields({ product, publicKey, review, previous }: Props) {
+  const [terms, setTerms] = useState<Awaited<ReturnType<typeof policies>>>()
+  const [error, show] = useState('')
+  const [busy, wait] = useState(false)
+  const [number, setNumber] = useState('')
+  const customer = previous?.customer || draft()
+  const state = useSelector((s: StateView) => s)
+  useEffect(() => {
+    let live = true
+    policies(publicKey)
+      .then((t) => {
+        if (live) setTerms(t)
+      })
+      .catch(() => {
+        if (live) show('No cargaron los documentos. Cierra y vuelve a abrir el formulario.')
+      })
+    return () => {
+      live = false
+    }
+  }, [publicKey])
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    if (!terms || busy) return
+    const form = e.currentTarget,
+      f = new FormData(form)
+    const [exp_month, exp_year] = get(f, 'date').split('/')
+    const card = {
+      number: number.replaceAll(' ', ''),
+      card_holder: get(f, 'holder'),
+      exp_month,
+      exp_year,
+      cvc: get(f, 'cvc'),
+    }
+    const issue = validate(card)
+    if (issue) {
+      show(issue)
+      return
+    }
+    const person = shipping(f)
+    if (Object.values(person).some((x) => x.length < 3 || /[<>]/.test(x))) {
+      show('Revisa los datos de entrega.')
+      return
+    }
+    wait(true)
+    show('')
+    try {
+      const token = await tokenize(publicKey, card)
+      if (form.isConnected)
+        review({
+          customer: person,
+          product: product.id,
+          quoted: total(product),
+          token,
+          installments: Number(f.get('installments')),
+          acceptance: terms[0].acceptance_token,
+          personal: terms[1].acceptance_token,
+        })
+    } catch {
+      show('No pudimos validar la tarjeta. Verifica los datos de prueba y vuelve a intentar.')
+    } finally {
+      wait(false)
+    }
+  }
+  return (
+    <form
+      onSubmit={submit}
+      onChange={(e) => remember(state, shipping(new FormData(e.currentTarget)))}
+    >
+      <h2 id="heading">Pago y envío</h2>
+      <p className="hint">Usa datos ficticios. La tarjeta se valida en el entorno de pruebas.</p>
+      <details>
+        <summary>Ver tarjetas de prueba</summary>
+        <p>
+          Aprobada · 4242 4242 4242 4242
+          <br />
+          Rechazada · 4111 1111 1111 1111
+          <br />
+          Otro resultado · 5555 5555 5555 4444
+          <br />
+          Usa una fecha futura y tres dígitos de seguridad.
+        </p>
+      </details>
+      <fieldset disabled={busy}>
+        <legend>01 / Tarjeta</legend>
+        <label>
+          Número de tarjeta{' '}
+          <strong aria-live="polite">{brand(number.replaceAll(' ', ''))}</strong>
+          <input
+            name="card"
+            autoComplete="off"
+            required
+            inputMode="numeric"
+            value={number}
+            placeholder="0000 0000 0000 0000"
+            onChange={(e) =>
+              setNumber(
+                e.target.value
+                  .replace(/\D/g, '')
+                  .slice(0, 16)
+                  .replace(/(.{4})(?=.)/g, '$1 '),
+              )
+            }
+          />
+        </label>
+        <div className="pair">
+          <label>
+            Vence
+            <input
+              name="date"
+              required
+              pattern="[0-9]{2}/[0-9]{2}"
+              placeholder="MM/AA"
+              maxLength={5}
+              autoComplete="off"
+              inputMode="numeric"
+              onChange={(e) => {
+                e.target.value = e.target.value.replace(/\D/g, '').replace(/^(\d\d)(\d)/, '$1/$2')
+              }}
+            />
+          </label>
+          <label>
+            CVC
+            <input
+              name="cvc"
+              type="password"
+              autoComplete="off"
+              required
+              maxLength={3}
+              inputMode="numeric"
+              placeholder="•••"
+            />
+          </label>
+        </div>
+        <label>
+          Titular
+          <input required name="holder" maxLength={70} autoComplete="off" />
+        </label>
+        <label>
+          Cuotas
+          <select name="installments" defaultValue={previous?.installments || 1}>
+            {[1, 2, 3, 6, 12, 18, 24, 36].map((n) => (
+              <option key={n}>{n}</option>
+            ))}
+          </select>
+        </label>
+      </fieldset>
+      <fieldset disabled={busy}>
+        <legend>02 / Envío en Colombia</legend>
+        <label>
+          Quién recibe
+          <input
+            required
+            autoComplete="name"
+            name="name"
+            maxLength={90}
+            defaultValue={customer.name}
+          />
+        </label>
+        <label>
+          Correo electrónico
+          <input
+            required
+            type="email"
+            name="email"
+            autoComplete="email"
+            maxLength={150}
+            defaultValue={customer.email}
+          />
+        </label>
+        <label>
+          Ciudad
+          <input
+            required
+            autoComplete="address-level2"
+            name="city"
+            maxLength={90}
+            defaultValue={customer.city}
+          />
+        </label>
+        <label>
+          Dirección de entrega
+          <input
+            required
+            autoComplete="street-address"
+            name="address"
+            maxLength={90}
+            defaultValue={customer.address}
+          />
+        </label>
+        {terms?.map((t, i) => (
+          <label className="consent" key={t.permalink + i}>
+            <input required type="checkbox" />
+            <span>
+              {i ? 'Autorizo el ' : 'Acepto los '}
+              <a href={t.permalink} target="_blank" rel="noopener noreferrer">
+                {i ? 'tratamiento de datos personales' : 'términos del servicio'}
+              </a>
+              .
+            </span>
+          </label>
+        ))}
+      </fieldset>
+      {error && <p role="alert">{error}</p>}
+      <button className="cta" disabled={!terms || busy}>
+        {busy ? 'Validando tarjeta…' : 'Revisar compra'}
+      </button>
+    </form>
+  )
+}
