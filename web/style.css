@@ -1,0 +1,444 @@
+* {
+  box-sizing: border-box;
+}
+:root {
+  color: #123e34;
+  background: #faf7ed;
+  font:
+    16px/1.38 'Trebuchet MS',
+    Arial,
+    sans-serif;
+  --ink: #103f34;
+  --rust: #9f3212;
+  --rule: 1px solid #c4c7b8;
+}
+body {
+  margin: auto;
+  width: min(90%, 1140px);
+}
+body:has(dialog[open]) {
+  overflow: hidden;
+}
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+button {
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  min-height: 44px;
+  padding: 0;
+}
+a {
+  color: inherit;
+}
+:focus-visible {
+  outline: 3px solid #1554ae;
+  outline-offset: 2px;
+}
+button:disabled {
+  cursor: default;
+  opacity: 0.65;
+}
+header,
+.stock,
+dl div,
+.bar,
+.thumb {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+header {
+  height: 90px;
+  border-bottom: 1px solid var(--ink);
+}
+header b {
+  font:
+    bold 42px/1 Georgia,
+    serif;
+  letter-spacing: -3px;
+}
+header i {
+  display: inline-block;
+  width: 34px;
+  height: 29px;
+  margin-right: 9px;
+  border-bottom: 3px solid;
+  background:
+    radial-gradient(circle at 50% 32%, #f5632d 0 29%, transparent 32%),
+    linear-gradient(134deg, transparent 50%, var(--ink) 51%) left bottom/52% 72% no-repeat,
+    linear-gradient(226deg, transparent 50%, var(--ink) 51%) right bottom/52% 72% no-repeat;
+}
+small,
+header span,
+legend,
+.bar {
+  font:
+    600 12px/1.25 'Courier New',
+    monospace;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+small,
+legend {
+  color: var(--rust);
+}
+main {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  gap: 7%;
+  margin: 4vh auto;
+  align-items: center;
+}
+.pliego {
+  background: #eae2ce;
+  position: relative;
+  height: clamp(505px, 73vh, 760px);
+  display: grid;
+  place-items: center;
+  isolation: isolate;
+}
+.pliego:before,
+.pliego:after {
+  content: '';
+  position: absolute;
+  inset: 14px auto auto 14px;
+  width: 14px;
+  aspect-ratio: 1;
+  background:
+    linear-gradient(#676859, #676859) center/100% 1px no-repeat,
+    linear-gradient(#676859, #676859) center/1px 100% no-repeat;
+}
+.pliego:after {
+  inset: auto 14px 14px auto;
+}
+.poster {
+  position: absolute;
+  height: 84%;
+  width: 82%;
+  object-fit: contain;
+  filter: drop-shadow(4px 6px 1px #6c593925);
+  transform: rotate(-2deg);
+}
+.pliego small {
+  position: absolute;
+  bottom: 14px;
+  left: 14px;
+  color: var(--ink);
+}
+.selector {
+  float: right;
+  display: flex;
+  gap: 6px;
+}
+.selector button {
+  padding: 3px;
+  border: 1px solid transparent;
+  min-width: 44px;
+}
+.selector [aria-pressed='true'] {
+  border-color: currentColor;
+  border-bottom: 3px solid;
+}
+.selector img {
+  display: block;
+  margin: auto;
+}
+h1,
+h2 {
+  font:
+    normal clamp(40px, 4.5vw, 70px)/1.05 Georgia,
+    serif;
+  letter-spacing: -0.058em;
+  margin: 7px 0 18px;
+}
+h2 {
+  font-size: 36px;
+}
+p {
+  margin: 10px 0;
+  overflow-wrap: anywhere;
+}
+.spec,
+.hint,
+.note {
+  color: #505948;
+  font-size: 14px;
+}
+.stock {
+  margin-top: 25px;
+  padding: 14px 0;
+  border-block: 1px solid var(--ink);
+}
+.stock strong:before {
+  content: '';
+  display: inline-block;
+  border-radius: 50%;
+  background: #c54a20;
+  width: 7px;
+  height: 7px;
+  margin: 0 7px 2px 0;
+}
+dl {
+  font-variant-numeric: tabular-nums;
+  margin: 18px 0;
+}
+dl div {
+  padding: 4px 0;
+}
+dd {
+  margin: 0;
+}
+dl div:last-child {
+  border-top: var(--rule);
+  margin-top: 8px;
+  padding-top: 13px;
+  font-weight: bold;
+}
+dl div:last-child dd {
+  font-size: 25px;
+  line-height: 1.2;
+}
+.cta {
+  display: block;
+  background: var(--ink);
+  color: white;
+  font-weight: bold;
+  min-height: 54px;
+  width: 100%;
+  border-radius: 3px;
+  padding: 10px 12px;
+}
+.cta span {
+  margin-left: 10px;
+}
+.cta:hover:enabled {
+  background: #1b5545;
+}
+.note {
+  text-align: center;
+  margin-bottom: 0;
+}
+dialog {
+  color: inherit;
+  width: min(94%, 480px);
+  max-height: 94dvh;
+  border: 0;
+  background: #faf7ed;
+  padding: 0 25px 24px;
+  overscroll-behavior: contain;
+}
+dialog::backdrop {
+  background: #0c251ece;
+}
+.bar {
+  border-bottom: var(--rule);
+  min-height: 48px;
+  margin-bottom: 18px;
+}
+.bar button {
+  font-size: 28px;
+  width: 44px;
+}
+.thumb {
+  justify-content: start;
+  gap: 20px;
+  border-block: var(--rule);
+  padding: 12px 0;
+}
+.edit {
+  width: 100%;
+  text-decoration: underline;
+  margin-top: 7px;
+}
+summary {
+  cursor: pointer;
+  text-decoration: underline;
+  padding: 8px 0;
+}
+details {
+  font-size: 14px;
+}
+fieldset {
+  padding: 0;
+  margin: 19px 0 24px;
+  min-width: 0;
+  border: 0;
+}
+legend {
+  padding: 0;
+}
+label {
+  display: block;
+  font-size: 14px;
+  margin-top: 13px;
+}
+input:not([type='checkbox']),
+select {
+  background: #fffef8;
+  width: 100%;
+  padding: 10px;
+  border: 1px solid #788675;
+  margin-top: 4px;
+  min-height: 45px;
+  font-size: 16px;
+  border-radius: 2px;
+}
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.consent {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 38px;
+  cursor: pointer;
+}
+input[type='checkbox'] {
+  width: 21px;
+  height: 21px;
+  accent-color: var(--ink);
+  flex: none;
+  margin: 0;
+}
+[role='alert'] {
+  color: #9b2511;
+  border-left: 3px solid;
+  padding: 6px 10px;
+  font-size: 15px;
+}
+@media (max-width: 960px) {
+  body {
+    width: min(92%, 600px);
+  }
+  main {
+    display: block;
+    margin: 14px 0;
+  }
+  header {
+    height: 60px;
+  }
+  header b {
+    font-size: 34px;
+  }
+  header span,
+  small {
+    font-size: 11px;
+  }
+  .pliego {
+    height: clamp(180px, 32svh, 355px);
+    margin-bottom: 15px;
+  }
+  .poster {
+    height: 91%;
+  }
+  h1 {
+    font-size: 37px;
+    margin: 2px 0 15px;
+  }
+  .selector {
+    gap: 2px;
+  }
+  .description {
+    font-size: 15px;
+  }
+  .stock {
+    margin-top: 12px;
+    padding: 9px 0;
+  }
+  dl {
+    margin: 10px 0;
+  }
+  dl div {
+    padding: 3px 0;
+  }
+}
+@media (max-width: 540px) {
+  header {
+    height: 51px;
+  }
+  header span,
+  small {
+    font-size: 10px;
+  }
+  main {
+    margin: 10px 0;
+  }
+  .pliego {
+    height: clamp(145px, 31svh, 302px);
+    margin-bottom: 11px;
+  }
+  h1 {
+    font-size: 32px;
+    margin-bottom: 10px;
+  }
+  .description {
+    font-size: 14px;
+  }
+  .spec,
+  .note {
+    font-size: 13px;
+  }
+  .description p {
+    margin: 6px 0;
+  }
+  dl div:last-child {
+    padding-top: 8px;
+    margin-top: 5px;
+  }
+  dl div:last-child dd {
+    font-size: 22px;
+  }
+  .cta {
+    min-height: 48px;
+  }
+  dialog {
+    margin: auto auto 0;
+    width: 100%;
+    max-width: 100%;
+    padding-inline: 18px;
+  }
+  dialog.form {
+    height: 100dvh;
+    max-height: 100dvh;
+  }
+}
+@media (max-height: 610px) and (max-width: 540px) {
+  .pliego {
+    height: 135px;
+  }
+  h1 {
+    font-size: 27px;
+  }
+  .selector button {
+    min-width: 38px;
+  }
+  .stock {
+    margin-top: 8px;
+    padding: 6px 0;
+  }
+  dl {
+    margin: 6px 0;
+  }
+  dl div {
+    padding: 1px 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .poster {
+    animation: print 0.24s ease-out;
+  }
+  @keyframes print {
+    from {
+      transform: rotate(0) translateX(4px);
+      opacity: 0.75;
+    }
+  }
+}

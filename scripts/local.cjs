@@ -16,7 +16,7 @@ async function run() {
   if (await alive()) throw Error('Port 8137 is busy. Use a dedicated local test database.')
   const jar = path.resolve(process.env.DYNAMO_LOCAL || '.local/db')
   const db = spawn(
-    'java',
+    process.env.JAVA_HOME ? path.join(process.env.JAVA_HOME, 'bin', 'java') : 'java',
     [
       '-Xmx256m',
       '-Djava.library.path=' + path.join(jar, 'DynamoDBLocal_lib'),

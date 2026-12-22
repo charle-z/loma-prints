@@ -1,0 +1,31 @@
+const { application } = require('../../dist/api/http')
+const { CheckoutService } = require('../../dist/api/checkout')
+const { setup } = require('../../dist/api/seed')
+const { Inventory } = require('../../dist/api/store')
+const pending = new Map()
+const provider = {
+  async charge(o, input) {
+    const p = {
+      id: o.reference,
+      status: 'APPROVED',
+      reference: o.reference,
+      amount_in_cents: o.amount,
+      currency: 'COP',
+    }
+    pending.set(p.id, p)
+    return {
+      ...p,
+      status: input.token.endsWith('1111')
+        ? 'DECLINED'
+        : input.token.endsWith('4444')
+          ? 'PENDING'
+          : 'APPROVED',
+    }
+  },
+  async lookup(id) {
+    return pending.get(id)
+  },
+}
+setup()
+  .then(() => application(new CheckoutService(new Inventory(), provider), 'demo', 'dist/site'))
+  .then((app) => app.listen(3137, '127.0.0.1'))

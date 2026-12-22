@@ -1,0 +1,113 @@
+const { test, expect } = require('@playwright/test')
+const { AxeBuilder } = require('@axe-core/playwright')
+const origin = 'https://sandbox.invalid/v1'
+const policy = {
+  acceptance_token: 'acceptance-demo-fixture',
+  permalink: 'https://example.org/terms',
+}
+const mobile = async (page) =>
+  expect(
+    await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth <= innerWidth &&
+        [...document.querySelectorAll('dialog')].every((d) => d.scrollWidth <= d.clientWidth + 1),
+    ),
+  ).toBe(true)
+const a11y = async (page) => {
+  const report = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa'])
+    .analyze()
+  expect(report.violations.map((v) => [v.id, v.nodes[0]?.target])).toEqual([])
+}
+test.beforeEach(async ({ page }) => {
+  await page.route(origin + '/merchants/demo', (route) =>
+    route.fulfill({
+      json: { data: { presigned_acceptance: policy, presigned_personal_data_auth: policy } },
+    }),
+  )
+  await page.route(origin + '/tokens/cards', (route) =>
+    route.fulfill({
+      json: { data: { id: 'tok_test_' + route.request().postDataJSON().number.slice(-4) } },
+    }),
+  )
+  await page.goto('/')
+})
+test('fits phone, tablet, landscape and desktop', async ({ page, browserName }) => {
+  for (const [width, height] of [
+    [320, 568],
+    [375, 667],
+    [667, 375],
+    [768, 1024],
+    [1440, 900],
+  ]) {
+    await page.setViewportSize({ width, height })
+    const action = page.getByText(/Pagar con tarjeta/)
+    await expect(action).toBeVisible()
+    await mobile(page)
+    if (width === 375) expect((await action.boundingBox()).y + 48).toBeLessThanOrEqual(667)
+    if (browserName === 'chromium')
+      await page.screenshot({ path: '.local/view-' + width + '.png' })
+  }
+  await a11y(page)
+})
+for (const [number, outcome] of [
+  ['4242424242424242', 'Pago aprobado'],
+  ['4111111111111111', 'Pago rechazado'],
+  ['5555555555554444', 'Pago aprobado'],
+]) {
+  test('purchase ' + number.slice(-4), async ({ page, browserName }) => {
+    const stock = page.getByText(/disponibles/)
+    const before = parseInt(await stock.innerText())
+    await page.getByText(/Pagar con tarjeta/).click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog).toBeVisible()
+    await mobile(page)
+    const fill = (name, value) => page.locator('[name="' + name + '"]').fill(value)
+    await fill('email', 'loma@example.org')
+    await fill('card', number)
+    await page.reload()
+    await expect(page.locator('[name=email]')).toHaveValue('loma@example.org')
+    await expect(page.locator('[name=card]')).toHaveValue('')
+    await fill('card', number)
+    await fill('date', '1233')
+    await fill('cvc', '123')
+    await fill('holder', 'Prueba Demo')
+    await fill('name', 'Prueba Demo')
+    await fill('city', 'Cali')
+    await fill('address', 'Calle de ejemplo 42')
+    for (const box of await page.getByRole('checkbox').all()) await box.check()
+    if (number.endsWith('4242')) await a11y(page)
+    await page.getByText('Revisar compra').click()
+    await expect(page.getByText('Revisa tu compra')).toBeVisible()
+    if (browserName === 'chromium') await page.screenshot({ path: '.local/summary.png' })
+    await mobile(page)
+    await page.getByRole('button', { name: /Pagar \$/ }).click()
+    if (number.endsWith('4444')) {
+      await expect(page.getByText(/Referencia/)).toBeVisible()
+      await page.reload()
+    }
+    await expect(page.getByText(outcome)).toBeVisible({ timeout: 12000 })
+    expect(await page.evaluate(() => JSON.stringify(sessionStorage))).not.toMatch(
+      /@|tok_|424242|111111|555555|Calle/,
+    )
+    await page.getByText('Volver a la tienda').click()
+    await expect(stock).toContainText(String(before - (outcome === 'Pago aprobado' ? 1 : 0)))
+  })
+}
+test('dynamic security controls on the local application', async ({ request }) => {
+  for (const url of ['/', '/api/products']) {
+    const r = await request.get(url)
+    expect(r.headers()['content-security-policy']).toContain("frame-ancestors 'none'")
+    expect(r.headers()['x-content-type-options']).toBe('nosniff')
+    expect(r.headers()['strict-transport-security']).toBeTruthy()
+    expect(r.headers()['x-powered-by']).toBeUndefined()
+    expect(await r.text()).not.toMatch(/PAY_PRIVATE|PAY_INTEGRITY/)
+  }
+  const r = await request.post('/api/transactions', {
+    data: { card: 'dummy', token: 'not-a-token' },
+  })
+  expect(r.status()).toBe(400)
+  expect(await r.text()).not.toContain('not-a-token')
+  expect((await request.post('/api/transactions/status')).status()).toBe(400)
+  expect((await request.get('/api/transactions')).status()).toBe(404)
+})
