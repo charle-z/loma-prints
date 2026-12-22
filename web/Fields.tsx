@@ -1,10 +1,12 @@
 import { useState, useEffect, FormEvent } from 'react'
 import { useSelector } from 'react-redux'
-import { Checkout, Product, Shipping, total, money } from '../shared/checkout'
+import { Checkout, Product, Shipping, total, money, looksLikeCard } from '../shared/checkout'
 import { brand, policies, tokenize, validate } from './client'
 import { draft, remember, StateView } from './store'
-const get = (f: FormData, k: string) => String(f.get(k) || '').trim()
-function shipping(f: FormData): Shipping {
+const field = (form: HTMLFormElement, key: string) =>
+  form.elements.namedItem(key) as HTMLInputElement
+const get = (f: HTMLFormElement, k: string) => field(f, k).value.trim()
+function shipping(f: HTMLFormElement): Shipping {
   return {
     name: get(f, 'name'),
     email: get(f, 'email'),
@@ -22,8 +24,7 @@ export function Fields({ product, publicKey, review, previous }: Props) {
   const [terms, setTerms] = useState<Awaited<ReturnType<typeof policies>>>()
   const [error, show] = useState('')
   const [busy, wait] = useState(false)
-  const [number, setNumber] = useState('')
-  const issuer = brand(number.replaceAll(' ', ''))
+  const [issuer, setIssuer] = useState('')
   const customer = previous?.customer || draft()
   const state = useSelector((s: StateView) => s.purchase)
   useEffect(() => {
@@ -42,11 +43,10 @@ export function Fields({ product, publicKey, review, previous }: Props) {
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (!terms || busy) return
-    const form = e.currentTarget,
-      f = new FormData(form)
+    const f = e.currentTarget
     const [exp_month, exp_year] = get(f, 'date').split('/')
     const card = {
-      number: number.replaceAll(' ', ''),
+      number: get(f, 'card').replaceAll(' ', ''),
       card_holder: get(f, 'holder'),
       exp_month,
       exp_year,
@@ -58,21 +58,24 @@ export function Fields({ product, publicKey, review, previous }: Props) {
       return
     }
     const person = shipping(f)
-    if (Object.values(person).some((x) => x.length < 3 || /[<>]/.test(x))) {
+    if (Object.values(person).some((x) => x.length < 3 || /[<>]/.test(x) || looksLikeCard(x))) {
       show('Revisa los datos de entrega.')
       return
     }
     wait(true)
     show('')
     try {
-      const token = await tokenize(publicKey, card)
-      if (form.isConnected)
+      const request = tokenize(publicKey, card)
+      for (const key of ['card', 'holder', 'date', 'cvc']) field(f, key).value = ''
+      setIssuer('')
+      const token = await request
+      if (f.isConnected)
         review({
           customer: person,
           product: product.id,
           quoted: total(product),
           token,
-          installments: Number(f.get('installments')),
+          installments: Number(get(f, 'installments')),
           acceptance: terms[0].acceptance_token,
           personal: terms[1].acceptance_token,
         })
@@ -84,14 +87,18 @@ export function Fields({ product, publicKey, review, previous }: Props) {
   }
   return (
     <form
+      method="post"
+      autoComplete="off"
       onSubmit={submit}
       onChange={(e) => {
         const target = e.target
         if (
           target instanceof HTMLInputElement &&
           ['name', 'email', 'address', 'city'].includes(target.name)
-        )
-          remember(state, shipping(new FormData(e.currentTarget)))
+        ) {
+          const person = shipping(e.currentTarget)
+          remember(state, Object.values(person).some(looksLikeCard) ? undefined : person)
+        }
       }}
     >
       <h2 id="heading" tabIndex={-1}>
@@ -123,16 +130,18 @@ export function Fields({ product, publicKey, review, previous }: Props) {
             autoComplete="off"
             required
             inputMode="numeric"
-            value={number}
+            onFocus={(e) => {
+              e.currentTarget.type = 'text'
+            }}
+            onBlur={(e) => {
+              e.currentTarget.type = 'password'
+            }}
             placeholder="0000 0000 0000 0000"
-            onChange={(e) =>
-              setNumber(
-                e.target.value
-                  .replace(/\D/g, '')
-                  .slice(0, 16)
-                  .replace(/(.{4})(?=.)/g, '$1 '),
-              )
-            }
+            onChange={(e) => {
+              const digits = e.currentTarget.value.replace(/\D/g, '').slice(0, 16)
+              e.currentTarget.value = digits.replace(/(.{4})(?=.)/g, '$1 ')
+              setIssuer(brand(digits))
+            }}
           />
         </label>
         <div className="pair">

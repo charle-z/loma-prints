@@ -42,5 +42,6 @@ export type Checkout = {
   personal: string
 }
 export const baseURL = 'https://sandbox.invalid/v1'
+export const looksLikeCard = (text: string) => /\d{13,}/.test(text.replace(/[ -]/g, ''))
 export const path = '/api/transactions'
 export const money = (cents: number) => '$' + (cents / 100).toLocaleString('es-CO')

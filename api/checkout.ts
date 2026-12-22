@@ -1,6 +1,14 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { Checkout, Product, Receipt, Status, posters, total } from '../shared/checkout'
+import {
+  Checkout,
+  Product,
+  Receipt,
+  Status,
+  posters,
+  total,
+  looksLikeCard,
+} from '../shared/checkout'
 
 const text = z
   .string()
@@ -8,11 +16,20 @@ const text = z
   .min(3)
   .max(90)
   .regex(/^[^<>\r\n]+$/)
+  .refine((s) => !looksLikeCard(s))
 const consent = z.string().min(16).max(4096)
 export const request = z.strictObject({
   product: z.enum(posters.map((p) => p.id)),
   quoted: z.int().positive(),
-  customer: z.strictObject({ email: z.email().max(150), name: text, address: text, city: text }),
+  customer: z.strictObject({
+    email: z
+      .email()
+      .max(150)
+      .refine((s) => !looksLikeCard(s)),
+    name: text,
+    address: text,
+    city: text,
+  }),
   installments: z.int().min(1).max(36),
   token: z.string().regex(/^tok_(stagtest|test)_[\w-]{4,150}$/),
   acceptance: consent,

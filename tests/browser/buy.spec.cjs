@@ -116,6 +116,11 @@ for (const [number, outcome] of [
     await fill('name', 'Prueba Demo')
     await fill('city', 'Cali')
     await fill('address', 'Calle de ejemplo 42')
+    await expect(page.locator('[name=card]')).toHaveAttribute('type', 'password')
+    await expect(page.locator('[name=cvc]')).toHaveAttribute('type', 'password')
+    expect(await page.evaluate(() => JSON.stringify(sessionStorage))).not.toMatch(
+      /tok_|"card"|"date"|"holder"|"cvc"|424242|411111|555555/,
+    )
     for (const box of await page.getByRole('checkbox').all()) await box.check()
     if (number.endsWith('4242')) await a11y(page)
     await page.getByText('Revisar compra').click()
@@ -124,7 +129,11 @@ for (const [number, outcome] of [
     if (number.endsWith('4242')) await a11y(page)
     if (browserName === 'chromium') await page.screenshot({ path: '.local/summary.png' })
     await mobile(page)
+    const sent = page.waitForRequest((r) => new URL(r.url()).pathname === '/api/transactions')
     await page.getByRole('button', { name: /Pagar \$/ }).click()
+    expect((await sent).postData()).not.toMatch(
+      /card_holder|exp_month|exp_year|"number"|"cvc"|424242|411111|555555/,
+    )
     if (number.endsWith('4444')) {
       await expect(page.getByText(/Referencia/)).toBeVisible()
       await page.reload()
@@ -153,6 +162,12 @@ test('dynamic security controls on the local application', async ({ request }) =
     expect(r.headers()['x-content-type-options']).toBe('nosniff')
     expect(r.headers()['strict-transport-security']).toBeTruthy()
     expect(r.headers()['x-powered-by']).toBeUndefined()
+    const policy = r.headers()['content-security-policy']
+    expect(policy).toContain("form-action 'none'")
+    expect(policy).toContain("script-src 'self'")
+    expect(policy).not.toMatch(/unsafe-inline|unsafe-eval/)
+    expect(r.headers()['referrer-policy']).toBe('no-referrer')
+    expect(r.headers()['permissions-policy']).toContain('camera=()')
     expect(await r.text()).not.toMatch(/PAY_PRIVATE|PAY_INTEGRITY/)
   }
   const r = await request.post('/api/transactions', {
