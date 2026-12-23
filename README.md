@@ -38,10 +38,10 @@ Las pruebas usan una base en memoria y simulan la pasarela. No requieren credenc
 
 | Área     | Casos | Sentencias |   Ramas | Funciones |  Líneas |
 | -------- | ----: | ---------: | ------: | --------: | ------: |
-| API      |    35 |    91,66 % | 85,64 % |   91,54 % | 92,83 % |
-| Interfaz |    36 |    94,50 % | 90,32 % |   95,49 % | 96,19 % |
+| API      |    35 |    91,69 % | 85,64 % |   91,54 % | 92,85 % |
+| Interfaz |    37 |    94,73 % | 90,32 % |   95,49 % | 96,46 % |
 
-Pasaron 71 pruebas unitarias, 20 de integración y 21 de navegador en Chromium, Firefox y WebKit. El benchmark también comprueba que cuatro envíos con la misma clave generen un solo cobro y que, si cuatro compradores piden la última unidad, solo uno la obtenga.
+Pasaron 72 pruebas unitarias, 20 de integración y 21 de navegador en Chromium, Firefox y WebKit. El benchmark también comprueba que cuatro envíos con la misma clave generen un solo cobro y que, si cuatro compradores piden la última unidad, solo uno la obtenga.
 
 ## Qué pasa al pagar
 
