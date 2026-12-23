@@ -133,7 +133,7 @@ Resources:
       Source: aws.cloudwatch
       EventType: CloudWatch Alarm State Change
       EventPattern: !Sub >-
-        {"detail":{"alarmName":["${ServerErrors}","${SlowResponse}","${PaymentAttention}"],"state":{"value":["ALARM"]}}}
+        {"detail":{"alarmName":["${ServerErrors}","${FunctionErrors}","${SlowResponse}","${PaymentAttention}"],"state":{"value":["ALARM"]}}}
   OperationsChannel:
     Type: AWS::Notifications::ChannelAssociation
     Properties:
@@ -147,6 +147,20 @@ Resources:
       MetricName: 5xx
       Dimensions:
         - { Name: ApiId, Value: !Ref Endpoint }
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      Threshold: 1
+      TreatMissingData: notBreaching
+  FunctionErrors:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: Check Lambda failures and timeouts, including scheduled reconciliation.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - { Name: FunctionName, Value: !Ref Shop }
       Statistic: Sum
       Period: 300
       EvaluationPeriods: 1

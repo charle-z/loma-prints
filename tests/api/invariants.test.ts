@@ -32,6 +32,7 @@ function fixture(o: Order, answer: Payment | null) {
     fulfillment: jest.fn(),
     reserve: jest.fn(),
     closeIfMissing: jest.fn(),
+    claimReview: jest.fn(),
     due: jest.fn(),
     defer: jest.fn(),
     read: async () => success(o),
@@ -68,6 +69,14 @@ it('propagates failure without reserving or charging in the failure branch', asy
   expect(payments.charge).not.toHaveBeenCalled()
 })
 
+it('leaves unstarted work due when the next lookup might time out', async () => {
+  const { service, store, payments } = fixture(seed, approved)
+  store.due = async () => ['first', 'second'].map((attemptId) => ({ attemptId, due: Date.now() }))
+  const time = jest.fn().mockReturnValueOnce(15000).mockReturnValueOnce(7000)
+  await service.reconcile(time)
+  expect(payments.lookup).toHaveBeenCalledTimes(1)
+  expect(store.defer).not.toHaveBeenCalled()
+})
 it('reconciles the rest of a batch when a read fails and logs only totals', async () => {
   const { service, store, payments } = fixture(seed, approved)
   const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})

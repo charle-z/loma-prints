@@ -15,7 +15,7 @@ flowchart LR
     G -->|Accesos| L
     L -->|Eventos de atención| M["Métricas operativas"]
     G --> M
-    M -->|Tres alarmas| T["AWS User Notifications"]
+    M -->|Cuatro alarmas| T["AWS User Notifications"]
     T -->|Requiere confirmar suscripción| E["Correo privado de alertas"]
     U["AWS Budgets · gasto mensual"] -->|50 y 100 por ciento| E
   end
@@ -57,7 +57,7 @@ Una tabla, cuatro tipos de fila. El índice disperso contiene solo los pagos pen
 | SHA-256 de la clave de intento | payment       | Estado, referencia local y externa, importes, versión y próxima revisión | Lectura consistente y actualización condicional |
 | misma clave                    | customer      | Nombre, correo y destino ficticios                                       | Escritura conjunta con la reserva               |
 | misma clave                    | delivery      | Producto y referencia de compra asignados                                | Solo al aprobar                                 |
-| queue = pending                | due numérico  | Índice due-index de claves                                               | Consulta por vencimiento, hasta tres por ciclo  |
+| queue = pending                | due numérico  | Índice due-index de claves                                               | Consulta por vencimiento, hasta diez por ciclo  |
 
 El borrado diferido de los datos temporales no libera inventario. Cada cambio monetario se expresa en enteros. Se conserva el desglose al reservar bajo condición de precio vigente. Un pedido equivale a una unidad.
 
@@ -73,7 +73,13 @@ El borrado diferido de los datos temporales no libera inventario. Cada cambio mo
 
 ## Si se interrumpe un pago
 
-Cada cinco minutos se consultan hasta tres pedidos vencidos en orden de fecha. Si la lectura o el procesamiento de uno falla, se pospone su próxima consulta un minuto. La escritura exige que siga pendiente y que conserve la fecha observada. Así, si cambia entre consultas, prevalece la actualización concurrente. La reprogramación no cobra, no altera el inventario ni consume una comprobación de la pasarela. Un cuarto pedido vencido puede avanzar en el siguiente ciclo. Si tampoco se puede escribir en la base, el proceso registra el fallo y continúa con el lote. La indexación es eventual.
+Si dos consultas coinciden en el último intento, una puede seguir viendo el pago pendiente mientras la otra ya tiene la aprobación o el rechazo. La primera deja el pedido en revisión con la marca `pollLimitReached`. La segunda puede resolverlo si corresponde al mismo pago y a esa versión. Una discrepancia en el importe o en la identidad del pago exige revisión manual. Ninguna consulta puede cambiar un resultado definitivo.
+
+Cuando se agotan las consultas automáticas, **Ver estado del pago** permite volver a consultar el mismo identificador externo una vez por minuto. DynamoDB concede el turno a una sola petición. Si hay una discrepancia, falta el identificador o queda menos de un minuto antes del vencimiento de los datos de entrega, el caso queda para revisión manual.
+
+Cada cinco minutos se leen hasta diez pedidos vencidos, del más antiguo al más reciente. Se procesan en serie. Cuando a Lambda le quedan menos de ocho segundos, se dejan los siguientes para otro ciclo. La consulta a la pasarela puede tardar hasta 4,5 segundos y hay que guardar la respuesta.
+
+Si un pedido falla, se aplaza un minuto sin cobrar ni tocar existencias. Solo se aplaza si sigue pendiente y conserva la fecha leída. Si falla esa escritura, se registra el error y se continúa. La indexación es eventual.
 
 ## Recuperación de la tabla
 
@@ -87,9 +93,9 @@ Para esta escala una sola función sirve los archivos y la API. Aprovecha HTTPS 
 
 Los registros de la API y de la función se conservan 400 días. Cada acceso incluye hora, identificador de solicitud, método, estado HTTP y latencia. El formato omite ruta, cuerpo y cabeceras. La ampliación del plazo no recupera registros ya eliminados. El almacenamiento y las copias continuas pueden generar cargos.
 
-Hay tres alarmas en la consola de CloudWatch. En periodos de cinco minutos se vigila si la API da un error 5xx, si alguna respuesta supera ocho segundos y si aparece un evento de atención. El filtro de registros agrupa errores de transporte o contrato, pagos en revisión, fallos de conciliación y pedidos cuya consulta tiene diez minutos de retraso. La métrica carece de dimensiones por cliente o pedido. Son umbrales de la demo. Un periodo sin datos no dispara la alarma ni demuestra que el programador siga activo.
+CloudWatch vigila cuatro señales en periodos de cinco minutos. La API puede responder con un 5xx o tardar más de ocho segundos. Lambda puede fallar o agotar su tiempo, incluso en la conciliación programada. La cuarta alarma reúne pagos en revisión, consultas con diez minutos de retraso, fallos de conciliación y errores de la pasarela. Una credencial o firma rechazada genera un aviso sin registrar su valor. Un correo inválido por sí solo no lo genera. Un periodo sin datos no confirma que el programador siga activo.
 
-AWS User Notifications filtra los cambios a ALARM por el nombre de las tres alarmas de esta tienda y la región del despliegue. Recibe los eventos desde EventBridge, por lo que las alarmas no necesitan acciones directas. El [servicio cifra los avisos](https://docs.aws.amazon.com/notifications/latest/userguide/data-protection.html) en reposo. La región donde se procesan las notificaciones es una configuración compartida de la cuenta y se administra fuera de la plantilla.
+AWS User Notifications filtra los cambios a ALARM por el nombre de las cuatro alarmas de esta tienda y la región del despliegue. Recibe los eventos desde EventBridge, por lo que las alarmas no necesitan acciones directas. El [servicio cifra los avisos](https://docs.aws.amazon.com/notifications/latest/userguide/data-protection.html) en reposo. La región donde se procesan las notificaciones es una configuración compartida de la cuenta y se administra fuera de la plantilla.
 
 El contacto de correo se administra fuera de la tienda para poder reutilizarlo sin duplicarlo ni borrarlo al retirar la demo. Comprobar la regla de eventos, la asociación del correo y su activación. Validar la recepción con un simulacro controlado antes de depender del aviso. El presupuesto utiliza su propio canal.
 

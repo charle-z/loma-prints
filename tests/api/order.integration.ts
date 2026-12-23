@@ -192,6 +192,8 @@ it.each(['DECLINED', 'ERROR', 'VOIDED'] as const)(
   },
 )
 it.each([
+  [401, { type: 'INVALID_ACCESS_TOKEN' }, 'ERROR', 1],
+  [422, { type: 'INPUT_VALIDATION_ERROR', messages: { signature: ['invalid'] } }, 'ERROR', 1],
   [
     422,
     { type: 'INPUT_VALIDATION_ERROR', messages: { customer_email: ['invalid'] } },
@@ -259,8 +261,7 @@ it('lets a fourth payment advance even when the first three reads keep failing',
   try {
     provider.lookup.mockResolvedValueOnce(payment(last))
     await service.reconcile()
-    expect(provider.lookup).not.toHaveBeenCalled()
-    await service.reconcile()
+    expect(provider.lookup).toHaveBeenCalledTimes(1)
     await dbStore.defer(last.attemptId, 4)
     expect(await read(last.attemptId)).toMatchObject({ ok: true, value: { status: 'APPROVED' } })
     expect(await dbStore.fulfillment(last.attemptId)).toMatchObject({
@@ -317,22 +318,93 @@ it('recovers after closing the browser and tolerates a duplicate status update',
   expect(await record(k, 'delivery')).toBeDefined()
   clock.mockRestore()
 })
-it('expires a lost response to manual review and stops polling', async () => {
-  const k = randomUUID()
-  provider.charge.mockImplementationOnce(async (o) => payment(o, 'PENDING'))
-  await service.pay(k, input)
-  const o = await savedOrder(k)
-  await db.send(
-    new UpdateCommand({
-      TableName,
-      Key: { pk: o.attemptId, sk: 'payment' },
-      UpdateExpression: 'SET checks=:limit, due=:now',
-      ExpressionAttributeValues: { ':limit': 16, ':now': 1 },
-    }),
-  )
-  provider.lookup.mockResolvedValue({ ok: false, error: 'unconfirmed' })
-  expect(await service.check(k)).toMatchObject({ value: { status: 'REVIEW' } })
-})
+it.each([
+  ['APPROVED', 'PENDING', 'APPROVED'],
+  ['DECLINED', 'PENDING', 'DECLINED'],
+  ['APPROVED', 'mismatch', 'REVIEW'],
+] as const)(
+  'handles a concurrent %s after %s at the polling limit',
+  async (reply, first, status) => {
+    const k = randomUUID()
+    provider.charge.mockImplementationOnce(async (o) => payment(o, 'PENDING'))
+    await service.pay(k, input)
+    const order = await savedOrder(k)
+    await db.send(
+      new UpdateCommand({
+        TableName,
+        Key: { pk: order.attemptId, sk: 'payment' },
+        UpdateExpression: 'SET checks=:limit, due=:now',
+        ExpressionAttributeValues: { ':limit': 16, ':now': 1 },
+      }),
+    )
+    provider.lookup
+      .mockImplementationOnce(async () => {
+        expect(await service.check(k)).toMatchObject({ value: { status: 'REVIEW' } })
+        return payment(order, reply)
+      })
+      .mockResolvedValueOnce(
+        first === 'mismatch'
+          ? payment(order, 'APPROVED', { id: 'other' })
+          : payment(order, first),
+      )
+    expect(await service.refresh(order.attemptId)).toMatchObject({ value: { status } })
+    expect(await service.check(k)).toMatchObject({ value: { status } })
+    expect(await stock()).toBe(status === 'DECLINED' ? 1 : 0)
+    expect(Boolean(await record(k, 'delivery'))).toBe(status === 'APPROVED')
+    expect(provider.lookup).toHaveBeenCalledTimes(2)
+    expect(provider.charge).toHaveBeenCalledTimes(1)
+  },
+)
+it.each(['APPROVED', 'DECLINED', 'mismatch', 'expired'] as const)(
+  'checks a late %s once on request after automatic polling stops',
+  async (outcome) => {
+    const k = randomUUID()
+    provider.charge.mockImplementationOnce(async (o) => payment(o, 'PENDING'))
+    await service.pay(k, input)
+    const o = await savedOrder(k)
+    await db.send(
+      new UpdateCommand({
+        TableName,
+        Key: { pk: o.attemptId, sk: 'payment' },
+        UpdateExpression: 'SET checks=:limit, due=:now',
+        ExpressionAttributeValues: { ':limit': 16, ':now': 1 },
+      }),
+    )
+    provider.lookup.mockResolvedValue({ ok: false, error: 'unconfirmed' })
+    expect(await service.check(k)).toMatchObject({ value: { status: 'REVIEW' } })
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 61000)
+    try {
+      expect(await record(k, 'payment')).not.toHaveProperty('queue')
+      if (outcome === 'expired') {
+        clock.mockReturnValue(Date.now() + 7 * 86400000)
+        expect(await service.check(k)).toMatchObject({ value: { status: 'REVIEW' } })
+        expect(provider.lookup).toHaveBeenCalledTimes(1)
+        expect(await record(k, 'delivery')).toBeUndefined()
+        return
+      }
+      await service.refresh(o.attemptId)
+      expect(provider.lookup).toHaveBeenCalledTimes(1)
+      await Promise.all([service.check(k), service.check(k)])
+      expect(provider.lookup).toHaveBeenCalledTimes(2)
+      expect(await service.check(k)).toMatchObject({ value: { status: 'REVIEW' } })
+      expect(provider.lookup).toHaveBeenCalledTimes(2)
+      clock.mockReturnValue(Date.now() + 61000)
+      provider.lookup.mockResolvedValueOnce(
+        outcome === 'mismatch' ? payment(o, 'APPROVED', { amount: 1 }) : payment(o, outcome),
+      )
+      await Promise.all([service.check(k), service.check(k)])
+      clock.mockReturnValue(Date.now() + 61000)
+      const status = outcome === 'mismatch' ? 'REVIEW' : outcome
+      expect(await service.check(k)).toMatchObject({ value: { status } })
+      expect(provider.lookup).toHaveBeenCalledTimes(3)
+      expect(provider.charge).toHaveBeenCalledTimes(1)
+      expect(await stock()).toBe(status === 'DECLINED' ? 1 : 0)
+      expect(Boolean(await record(k, 'delivery'))).toBe(status === 'APPROVED')
+    } finally {
+      clock.mockRestore()
+    }
+  },
+)
 it('conserves every unit after each prefix of a mixed event history', async () => {
   const history = [
     'DECLINED',

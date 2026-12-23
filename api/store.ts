@@ -10,7 +10,7 @@ import {
   PutCommand,
 } from '@aws-sdk/lib-dynamodb'
 import { Order, Store, StockEffect, success, fail } from './ports'
-import { Product, Shipping, type posters } from '../shared/checkout'
+import { Product, Shipping } from '../shared/checkout'
 export const TableName = process.env.TABLE || 'loma-local'
 const client = new DynamoDBClient(
   process.env.AWS_LAMBDA_FUNCTION_NAME
@@ -48,7 +48,8 @@ async function write(command: TransactWriteCommand) {
 }
 const conditionFailed = (e: unknown) =>
   e instanceof Error && e.name === 'ConditionalCheckFailedException'
-const ttl = () => Math.floor(Date.now() / 1000) + 86400 * 7
+const retentionSeconds = 86400 * 7
+const ttl = () => Math.floor(Date.now() / 1000) + retentionSeconds
 export class Inventory implements Store {
   async catalog() {
     const { Items = [] } = await db.send(
@@ -107,6 +108,8 @@ export class Inventory implements Store {
       fingerprint,
       status,
       remote: remote ?? undefined,
+      modified: Item.modified,
+      pollLimitReached: Item.pollLimitReached,
       due,
       checks,
     })
@@ -172,14 +175,50 @@ export class Inventory implements Store {
       throw e
     }
   }
+  async claimReview(order: Order, now: number) {
+    try {
+      await db.send(
+        new UpdateCommand({
+          TableName,
+          Key: row(order.attemptId),
+          UpdateExpression: 'SET modified=:now',
+          ConditionExpression:
+            '#s=:review AND pollLimitReached=:yes AND #r=:remote AND modified=:prior AND created>:cutoff',
+          ExpressionAttributeNames: { '#s': 'status', '#r': 'remote' },
+          ExpressionAttributeValues: {
+            ':review': 'REVIEW',
+            ':yes': true,
+            ':remote': order.remote,
+            ':prior': order.modified,
+            // Allow the lookup to finish before the delivery address expires.
+            ':cutoff': now - retentionSeconds * 1000 + 60000,
+            ':now': now,
+          },
+        }),
+      )
+      return true
+    } catch (e) {
+      if (conditionFailed(e)) return false
+      throw e
+    }
+  }
   async save(previous: Order, next: Order, effect: StockEffect) {
     const terminal = next.status !== 'PENDING'
+    // A final reply already in flight may overtake the last poll, never a manual hold or final decision.
+    const recheck = previous.status === 'REVIEW'
+    const canSettle = !recheck && previous.remote && effect !== 'hold'
+    const condition = recheck
+      ? '#s=:p AND checks=:old AND #r=:remote AND pollLimitReached=:yes'
+      : '#s=:p AND checks=:old'
     const values = {
       ':status': next.status,
       ':c': next.checks,
       ':old': previous.checks,
-      ':p': 'PENDING',
+      ':p': recheck ? 'REVIEW' : 'PENDING',
       ':remote': next.remote ?? null,
+      ':limit': next.pollLimitReached ?? false,
+      ...(canSettle ? { ':review': 'REVIEW' } : {}),
+      ...(canSettle || recheck ? { ':yes': true } : {}),
       ':due': next.due,
       ':now': Date.now(),
     }
@@ -192,9 +231,11 @@ export class Inventory implements Store {
                 TableName,
                 Key: row(previous.attemptId),
                 UpdateExpression:
-                  'SET #s=:status, checks=:c, #r=:remote, modified=:now' +
+                  'SET #s=:status, checks=:c, #r=:remote, modified=:now, pollLimitReached=:limit' +
                   (terminal ? ' REMOVE #q, due' : ', due=:due'),
-                ConditionExpression: '#s=:p AND checks=:old',
+                ConditionExpression: canSettle
+                  ? `(${condition}) OR (#r=:remote AND checks=:c AND (#s=:p OR (#s=:review AND pollLimitReached=:yes)))`
+                  : condition,
                 ExpressionAttributeNames: {
                   '#s': 'status',
                   '#r': 'remote',
@@ -252,7 +293,7 @@ export class Inventory implements Store {
         KeyConditionExpression: '#q=:p AND due<=:now',
         ExpressionAttributeNames: { '#q': 'queue' },
         ExpressionAttributeValues: { ':p': 'pending', ':now': now },
-        Limit: 3,
+        Limit: 10,
       }),
     )
     return Items.map(({ pk, due }) => ({ attemptId: String(pk), due: Number(due) }))
@@ -271,36 +312,6 @@ export class Inventory implements Store {
             ':prior': due,
             ':later': Date.now() + 60000,
           },
-        }),
-      )
-    } catch (e) {
-      if (!conditionFailed(e)) throw e
-    }
-  }
-}
-export async function seed() {
-  const stockByPrint = {
-    colina: 12,
-    rio: 8,
-    cumbre: 5,
-    cristo: 6,
-    gato: 6,
-    fernando: 6,
-  } satisfies Record<(typeof posters)[number]['id'], number>
-  for (const [id, stock] of Object.entries(stockByPrint)) {
-    try {
-      await db.send(
-        new PutCommand({
-          TableName,
-          Item: {
-            ...row('prints', id),
-            id,
-            price: 4200000,
-            fee: 200000,
-            shipping: 800000,
-            stock,
-          },
-          ConditionExpression: 'attribute_not_exists(pk)',
         }),
       )
     } catch (e) {

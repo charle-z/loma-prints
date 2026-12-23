@@ -21,6 +21,7 @@ async function json<T>(url: string, init?: RequestInit): Promise<T> {
     signal: AbortSignal.timeout(20000),
   })
   if (!r.ok) {
+    if (r.status === 429 || r.status >= 500) throw new ApiError('UNAVAILABLE')
     if (r.status === 400 || r.status === 409 || r.status === 404)
       throw new ApiError((await r.json()).code)
     throw Error('UNAVAILABLE')

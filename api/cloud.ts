@@ -3,7 +3,8 @@ import serverless from '@codegenie/serverless-express'
 import { CheckoutService } from './checkout'
 import { application } from './http'
 import { credentials, Sandbox, baseURL, tokenizationKey } from './payments'
-import { Inventory, seed } from './store'
+import { Inventory } from './store'
+import { seed } from './seed'
 async function initialize() {
   const { Parameter } = await new SSMClient({}).send(
     new GetParameterCommand({ Name: process.env.PARAMETER, WithDecryption: true }),
@@ -29,13 +30,17 @@ async function initialize() {
   return { api, service }
 }
 let cached: ReturnType<typeof initialize> | undefined
-export async function handler(event: { task?: string }, context: unknown) {
+export async function handler(
+  event: { task?: string },
+  context: { getRemainingTimeInMillis?: () => number },
+) {
   if (event.task === 'seed') return seed()
   cached ??= initialize().catch((e) => {
     cached = undefined
     throw e
   })
   const { api, service } = await cached
-  if (event.task === 'reconcile') return service.reconcile()
+  if (event.task === 'reconcile')
+    return service.reconcile(context.getRemainingTimeInMillis?.bind(context))
   return api(event, context, () => undefined)
 }

@@ -76,12 +76,20 @@ export class CheckoutService {
     input: Checkout,
   ): Promise<Result<{ order: Order; created: boolean }>> {
     const fingerprint = hash(JSON.stringify(input))
-    const product = (await this.store.catalog()).find((item) => item.id === input.product)
-    const existing = async (otherwise: 'CHANGED' | 'MISSING' | 'SOLD_OUT') => {
+    const readProduct = async () =>
+      (await this.store.catalog()).find((item) => item.id === input.product)
+    const product = await readProduct()
+    const existing = async (otherwise: 'CHANGED' | 'MISSING' | 'CONFLICT') => {
       const prior = await this.store.read(attemptId)
-      if (!prior.ok) return prior.error === 'MISSING' ? fail(otherwise) : prior
-      if (prior.value.fingerprint !== fingerprint) return fail('REUSED')
-      return success({ order: prior.value, created: false })
+      if (prior.ok) {
+        if (prior.value.fingerprint !== fingerprint) return fail('REUSED')
+        return success({ order: prior.value, created: false })
+      }
+      if (prior.error !== 'MISSING') return prior
+      if (otherwise !== 'CONFLICT') return fail(otherwise)
+      const current = await readProduct()
+      if (!current) return fail('MISSING')
+      return fail(current.stock === 0 && total(current) === input.quoted ? 'SOLD_OUT' : 'CHANGED')
     }
     if (!product) return existing('MISSING')
     if (total(product) !== input.quoted) return existing('CHANGED')
@@ -97,7 +105,7 @@ export class CheckoutService {
     }
     const reserved = await this.store.reserve(order, product, input.customer)
     if (reserved.ok) return success({ order: reserved.value, created: true })
-    return existing('SOLD_OUT')
+    return existing('CONFLICT')
   }
   async pay(key: unknown, data: unknown) {
     return andThen(attemptKey(key), async (attemptId) => {
@@ -121,12 +129,16 @@ export class CheckoutService {
       const request = recovery.safeParse(options)
       if (!request.success) return fail('INVALID')
       if (request.data.closeIfMissing) await this.store.closeIfMissing(attemptId)
-      return andThen(await this.refresh(attemptId), receipt)
+      return andThen(await this.refresh(attemptId, true), receipt)
     })
   }
-  async refresh(attemptId: string) {
+  async refresh(attemptId: string, allowLateCheck = false) {
     return andThen(await this.store.read(attemptId), async (order) => {
-      if (order.status !== 'PENDING' || !order.due || order.due > Date.now())
+      const now = Date.now()
+      if (allowLateCheck && order.status === 'REVIEW' && order.pollLimitReached && order.remote) {
+        if (!order.modified || now - order.modified < 60000) return success(order)
+        if (!(await this.store.claimReview(order, now))) return this.store.read(attemptId)
+      } else if (order.status !== 'PENDING' || !order.due || order.due > now)
         return success(order)
       const reply = order.remote ? await this.payments.lookup(order.remote) : fail('unconfirmed')
       return success(await this.apply(order, reply))
@@ -136,11 +148,20 @@ export class CheckoutService {
     const checked = await matchPayment(order, reply)
     const remote = checked.ok ? checked.value.id : order.remote
     const observed = checked.ok ? checked.value.status : recover(order, checked.error)
+    if (order.status === 'REVIEW' && observed === 'PENDING') return order
     const checks = order.checks + 1
-    const status = observed === 'PENDING' && checks > 16 ? 'REVIEW' : observed
+    const pollLimitReached = observed === 'PENDING' && checks > 16
+    const status = pollLimitReached ? 'REVIEW' : observed
     const due =
       status === 'PENDING' ? Date.now() + Math.min(60000, 1000 * 2 ** checks) : undefined
-    const result = await this.saveOutcome(order, { ...order, status, remote, due, checks })
+    const result = await this.saveOutcome(order, {
+      ...order,
+      status,
+      remote,
+      due,
+      checks,
+      pollLimitReached,
+    })
     console.info(
       JSON.stringify({
         event: 'payment',
@@ -169,13 +190,16 @@ export class CheckoutService {
       })
     }
   }
-  async reconcile() {
+  async reconcile(remainingMs?: () => number) {
     const now = Date.now()
     const batch = await this.store.due(now)
     if (!batch.length) return
     let failed = 0
     let notDeferred = 0
+    let processed = 0
     for (const { attemptId, due } of batch) {
+      if (remainingMs && remainingMs() < 8000) break
+      processed++
       try {
         await this.refresh(attemptId)
       } catch {
@@ -192,6 +216,7 @@ export class CheckoutService {
     const summary = JSON.stringify({
       event: failed || late ? 'reconcile_attention' : 'reconcile',
       selected: batch.length,
+      ...(processed < batch.length ? { skipped: batch.length - processed } : {}),
       failed,
       notDeferred,
       late,

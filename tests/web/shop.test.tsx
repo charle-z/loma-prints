@@ -194,6 +194,14 @@ it('clears card details before a page can be restored from the back cache', asyn
   expect(screen.getByLabelText('CVC')).toHaveValue('')
   expect(screen.getByLabelText('Ciudad')).toHaveValue('Cali')
 })
+it('rejects an extra digit after an otherwise valid test number before tokenization', async () => {
+  await form()
+  fields()
+  type('card', '4242 4242 4242 4242 9')
+  await click('Revisar compra')
+  expect(await screen.findByRole('alert')).toHaveTextContent(/número/)
+  expect(fetcher.mock.calls.some(([url]) => url.endsWith('cards'))).toBe(false)
+})
 it('selects each print and dismisses the form', async () => {
   open()
   await click('Río Cali')
@@ -326,22 +334,48 @@ it('review to payment clears draft, preserves receipt access and sends no raw ca
 it('keeps a payment under review recoverable while browsing and never charges again', async () => {
   remember({ step: 'sending', item: 'colina', key: 'demo' })
   gateway.mockResolvedValueOnce(reply({ ...result, status: 'REVIEW' }))
-  const view = open()
+  open()
   await screen.findByText('Tu pago está en revisión')
   expect(screen.getByText(/requiere revisión manual/)).toBeVisible()
   await click('Volver a la tienda')
   await click('Río Cali')
   expect(screen.queryByRole('button', { name: /Pagar con tarjeta/ })).toBeNull()
+  gateway.mockRejectedValueOnce(Error('offline'))
   await click('Ver estado del pago')
+  expect(await screen.findByRole('alert')).toHaveTextContent(/actualizar el estado/)
+  expect(screen.getByText(/Tu pago está en revisión/)).toHaveTextContent(result.reference)
+  await click('Ver estado del pago')
+  await screen.findByText('Pago aprobado')
   expect(screen.getByRole('dialog')).toHaveTextContent('San Antonio')
   expect(screen.getByRole('dialog')).toHaveTextContent(result.reference)
-  expect(gateway).toHaveBeenCalledTimes(1)
-  view.unmount()
-  open()
-  await screen.findByText('Pago aprobado')
-  expect(gateway).toHaveBeenCalledTimes(2)
+  expect(gateway).toHaveBeenCalledTimes(3)
   expect(fetcher.mock.calls.filter(([url]) => url.endsWith('/transactions'))).toHaveLength(0)
 })
+it.each(['form', 'summary'] as const)(
+  'stops a restored %s if the last print was sold',
+  async (step) => {
+    remember(
+      { step, item: 'colina' },
+      {
+        name: 'Demo',
+        address: 'Calle 1',
+        email: 'demo@example.org',
+        city: 'Cali',
+        installments: 1,
+      },
+    )
+    fetcher.mockResolvedValueOnce(
+      reply({ ...config, products: [{ ...products[0], stock: 0 }, ...products.slice(1)] }),
+    )
+    open()
+    await screen.findByText('Agotado')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByRole('button', { name: /Pagar con tarjeta/ })).toBeDisabled()
+    expect(fetcher).toHaveBeenCalledTimes(1)
+    await click('Río Cali')
+    expect(screen.getByRole('button', { name: /Pagar con tarjeta/ })).toBeEnabled()
+  },
+)
 it('recovers shipping only', async () => {
   remember({ step: 'summary', item: 'rio' }, { city: 'Cali' })
   open()
@@ -410,6 +444,20 @@ it('distinguishes network interruption before tokenization from a rejected card'
   expect(screen.getByDisplayValue('Cali')).toBeVisible()
   expect(gateway).not.toHaveBeenCalled()
 })
+it.each([422, 429, 503])(
+  'explains tokenization HTTP %i before creating an order',
+  async (code) => {
+    await form()
+    fields()
+    fetcher.mockResolvedValueOnce(reply({}, code))
+    await click('Revisar compra')
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      code === 422 ? 'validar la tarjeta' : 'El servicio de pagos no está disponible',
+    )
+    expect(screen.getByLabelText(/Número de tarjeta/)).toHaveValue('')
+    expect(gateway).not.toHaveBeenCalled()
+  },
+)
 it('keeps the form after a tokenization error', async () => {
   await form()
   fields()

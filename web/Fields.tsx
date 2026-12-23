@@ -2,7 +2,7 @@ import type { Message } from './es'
 import { useState, useEffect, useCallback, FormEvent } from 'react'
 import { useSelector } from 'react-redux'
 import { Checkout, Product, total, money } from '../shared/checkout'
-import { type Gateway, preparePayment, tokenize, validate } from './client'
+import { ApiError, type Gateway, preparePayment, tokenize, validate } from './client'
 import { draft, remember, StateView } from './store'
 import { useLocale } from './language'
 import { useCardInput } from './useCardInput'
@@ -90,6 +90,7 @@ export function Fields({ product, gateway, review, expired }: Props) {
         personal: payment.terms[1].acceptance_token,
       })
     } catch (e) {
+      if (e instanceof ApiError && e.code === 'UNAVAILABLE') return show('serviceUnavailable')
       const disconnected =
         e instanceof TypeError ||
         (e instanceof Error && ['TimeoutError', 'AbortError'].includes(e.name))

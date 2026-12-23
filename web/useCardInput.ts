@@ -12,7 +12,7 @@ function formatNumber(input: HTMLInputElement, prior: string) {
     prior.charAt(i < caret ? i : prior.length - (value.length - i)),
   )
   const left = raw.slice(0, caret).replace(/\D/g, '').length
-  const digits = raw.replace(/\D/g, '').slice(0, 16)
+  const digits = raw.replace(/\D/g, '')
   const formatted = digits.replace(/(.{4})(?=.)/g, '$1 ')
   if (formatted !== value) {
     input.value = formatted

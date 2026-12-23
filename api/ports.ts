@@ -6,6 +6,8 @@ export type Order = Receipt & {
   remote?: string
   due?: number
   checks: number
+  pollLimitReached?: boolean
+  modified?: number
 }
 export type Payment = {
   id: string
@@ -25,6 +27,7 @@ export interface Store {
   fulfillment(attemptId: string): Promise<Result<Fulfillment, 'MISSING'>>
   read(attemptId: string): Promise<Result<Order, 'CLOSED' | 'MISSING'>>
   closeIfMissing(attemptId: string): Promise<void>
+  claimReview(order: Order, now: number): Promise<boolean>
   reserve(
     order: Order,
     product: Product,
