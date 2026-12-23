@@ -127,7 +127,13 @@ for (const [scenario, number, outcome] of [
     await expect(card).toHaveAttribute('type', 'password')
     if (scenario === 'approval') {
       await card.click()
-      await expect(card).toHaveAttribute('type', 'text')
+      await expect(card).toHaveAttribute('type', 'password')
+      await card.pressSequentially(number)
+      await expect(card).toHaveAttribute('type', 'password')
+      await page.locator('[name=date]').focus()
+      await card.click()
+      await expect(card).toHaveAttribute('type', 'password')
+      await expect(card).toHaveValue(number)
     }
     if (pending) {
       await expect(page.locator('[name=installments]')).toHaveValue('3')

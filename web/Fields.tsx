@@ -1,4 +1,4 @@
-import { useState, useEffect, FormEvent } from 'react'
+import { useState, useEffect, useRef, FormEvent } from 'react'
 import { useSelector } from 'react-redux'
 import { Checkout, Product, Shipping, total, money, looksLikeCard } from '../shared/checkout'
 import { brand, type Gateway, policies, tokenize, validate } from './client'
@@ -7,6 +7,11 @@ import { useLocale } from './language'
 const field = (form: HTMLFormElement, key: string) =>
   form.elements.namedItem(key) as HTMLInputElement
 const get = (f: HTMLFormElement, k: string) => field(f, k).value.trim()
+const cardFields = ['card', 'holder', 'date', 'cvc']
+const idleMs = 5 * 60 * 1000
+function clearCard(f: HTMLFormElement) {
+  for (const key of cardFields) field(f, key).value = ''
+}
 function shipping(f: HTMLFormElement): Shipping {
   return {
     name: get(f, 'name'),
@@ -27,9 +32,39 @@ export function Fields({ product, gateway, review, previous }: Props) {
   const [error, show] = useState('')
   const [busy, wait] = useState(false)
   const [issuer, setIssuer] = useState('')
+  const form = useRef<HTMLFormElement>(null)
   const saved = draft()
   const customer = previous?.customer || saved
   const state = useSelector((s: StateView) => s.purchase)
+  useEffect(() => {
+    const f = form.current!
+    let timer = 0
+    let deadline = 0
+    function discard() {
+      window.clearTimeout(timer)
+      if (!cardFields.some((key) => field(f, key).value)) return
+      clearCard(f)
+      setIssuer('')
+      show('Por seguridad, vuelve a ingresar los datos de la tarjeta.')
+    }
+    function edited() {
+      window.clearTimeout(timer)
+      deadline = Date.now() + idleMs
+      timer = window.setTimeout(discard, idleMs)
+    }
+    function checkExpiry() {
+      if (deadline && Date.now() >= deadline) discard()
+    }
+    f.addEventListener('input', edited)
+    window.addEventListener('pagehide', discard)
+    document.addEventListener('visibilitychange', checkExpiry)
+    return () => {
+      window.clearTimeout(timer)
+      f.removeEventListener('input', edited)
+      window.removeEventListener('pagehide', discard)
+      document.removeEventListener('visibilitychange', checkExpiry)
+    }
+  }, [])
   useEffect(() => {
     let live = true
     policies(gateway)
@@ -69,7 +104,7 @@ export function Fields({ product, gateway, review, previous }: Props) {
     show('')
     try {
       const request = tokenize(gateway, card)
-      for (const key of ['card', 'holder', 'date', 'cvc']) field(f, key).value = ''
+      clearCard(f)
       setIssuer('')
       const token = await request
       if (!f.isConnected) return
@@ -92,6 +127,7 @@ export function Fields({ product, gateway, review, previous }: Props) {
   }
   return (
     <form
+      ref={form}
       method="post"
       autoComplete="off"
       onSubmit={submit}
@@ -134,16 +170,10 @@ export function Fields({ product, gateway, review, previous }: Props) {
             autoComplete="off"
             required
             inputMode="numeric"
-            onFocus={(e) => {
-              e.currentTarget.type = 'text'
-            }}
-            onBlur={(e) => {
-              e.currentTarget.type = 'password'
-            }}
             placeholder="0000 0000 0000 0000"
             onChange={(e) => {
               const digits = e.currentTarget.value.replace(/\D/g, '').slice(0, 16)
-              e.currentTarget.value = digits.replace(/(.{4})(?=.)/g, '$1 ')
+              e.currentTarget.value = digits
               setIssuer(brand(digits))
             }}
           />

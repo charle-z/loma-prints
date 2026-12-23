@@ -103,6 +103,10 @@ const english = new Map<string, string>([
   ],
   ['Tarjeta de crédito', 'Credit card'],
   ['Número de tarjeta', 'Card number'],
+  [
+    'Por seguridad, vuelve a ingresar los datos de la tarjeta.',
+    'For your security, please enter your card details again.',
+  ],
   ['Vence', 'Expires'],
   ['MM/AA', 'MM/YY'],
   ['Nombre en la tarjeta', 'Name on card'],

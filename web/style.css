@@ -329,6 +329,9 @@ select {
   padding: 9px 12px;
   border-radius: 3px;
 }
+input[type='password']::-ms-reveal {
+  display: none;
+}
 input::placeholder {
   color: #35141cc2;
 }
