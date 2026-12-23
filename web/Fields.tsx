@@ -1,54 +1,20 @@
 import type { Message } from './es'
 import { useState, useEffect, useCallback, FormEvent } from 'react'
 import { useSelector } from 'react-redux'
-import {
-  Checkout,
-  Product,
-  Shipping,
-  total,
-  money,
-  looksLikeCard,
-  validEmail,
-  validShippingText,
-} from '../shared/checkout'
+import { Checkout, Product, total, money } from '../shared/checkout'
 import { type Gateway, policies, tokenize, validate } from './client'
 import { draft, remember, StateView } from './store'
 import { useLocale } from './language'
-import { field, useCardInput } from './useCardInput'
-const get = (f: HTMLFormElement, k: string) => field(f, k).value.trim()
-const expiry = (value: string) =>
-  value
-    .replace(/^(\d)\//, '0$1/')
-    .replace(/\D/g, '')
-    .replace(/^(\d\d)(\d)/, '$1/$2')
-function firstMissing(form: HTMLFormElement) {
-  return Array.from(form.querySelectorAll<HTMLInputElement>('input[required]')).find((input) =>
-    input.type === 'checkbox' ? !input.checked : !input.value.trim(),
-  )
-}
+import { useCardInput } from './useCardInput'
+import {
+  field,
+  expiry,
+  firstMissing,
+  missingSection,
+  deliveryDraft,
+  readCheckout,
+} from './checkoutForm'
 
-function missingSection(form: HTMLFormElement): Message | '' {
-  const input = firstMissing(form)
-  if (!input) return form.querySelector('input[type=checkbox]') ? '' : 'missingConsent'
-  if (input.type === 'checkbox') return 'missingConsent'
-  return ['card', 'holder', 'date', 'cvc'].includes(input.name)
-    ? 'missingCard'
-    : 'missingDelivery'
-}
-
-function shipping(f: HTMLFormElement): Shipping {
-  return {
-    name: get(f, 'name'),
-    email: get(f, 'email'),
-    city: get(f, 'city'),
-    address: get(f, 'address'),
-  }
-}
-const shippingErrors = {
-  name: 'invalidRecipient',
-  city: 'invalidCity',
-  address: 'invalidAddress',
-} as const
 type Props = {
   product: Product
   gateway: Gateway
@@ -98,35 +64,13 @@ export function Fields({ product, gateway, review, expired }: Props) {
     e.preventDefault()
     if (!terms || missing || busy || expired()) return
     const f = e.currentTarget
-    const [exp_month, exp_year] = expiry(get(f, 'date')).split('/')
-    const card = {
-      number: cardNumber(f),
-      card_holder: get(f, 'holder'),
-      exp_month,
-      exp_year,
-      cvc: get(f, 'cvc'),
-    }
-    const issue = validate(card)
-    if (issue) {
-      show(issue)
-      field(f, issue.field).focus()
+    const data = readCheckout(f, cardNumber(f))
+    if (data.issue) {
+      show(data.issue)
+      field(f, data.issue.field).focus()
       return
     }
-    const person = shipping(f)
-    if (!validEmail(person.email)) {
-      show({
-        field: 'email',
-        message: 'invalidEmail',
-      })
-      field(f, 'email').focus()
-      return
-    }
-    for (const [name, message] of Object.entries(shippingErrors)) {
-      if (validShippingText(get(f, name))) continue
-      show({ field: name, message })
-      field(f, name).focus()
-      return
-    }
+    const { card, person, installments } = data
     setBusy(true)
     show('')
     try {
@@ -135,7 +79,6 @@ export function Fields({ product, gateway, review, expired }: Props) {
       setMissing('missingCard')
       const token = await request
       if (!f.isConnected || expired()) return
-      const installments = Number(get(f, 'installments'))
       remember(state, { ...person, installments })
       review({
         customer: person,
@@ -167,12 +110,8 @@ export function Fields({ product, gateway, review, expired }: Props) {
         if (!(target instanceof HTMLInputElement || target instanceof HTMLSelectElement)) return
         setMissing(missingSection(e.currentTarget))
         if (target.name === problem?.field) show('')
-        if (!['name', 'email', 'address', 'city', 'installments'].includes(target.name)) return
-        const safeFields = Object.entries(shipping(e.currentTarget)).filter(
-          ([, value]) => !looksLikeCard(value),
-        )
-        const installments = Number(get(e.currentTarget, 'installments'))
-        remember(state, { ...Object.fromEntries(safeFields), installments })
+        const delivery = deliveryDraft(e.currentTarget, target.name)
+        if (delivery) remember(state, delivery)
       }}
     >
       <h2 id="heading" tabIndex={-1}>

@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { brand } from './client'
-export const field = (form: HTMLFormElement, key: string) =>
-  form.elements.namedItem(key) as HTMLInputElement
+import { field } from './checkoutForm'
 const cardFields = ['card', 'holder', 'date', 'cvc']
 const idleMs = 5 * 60 * 1000
 const maskMs = 10000
