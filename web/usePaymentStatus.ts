@@ -38,5 +38,9 @@ export function usePaymentStatus(key: string | undefined, known: boolean, onClos
       clearTimeout(timer)
     }
   }, [key, known, onClosed, dispatch, attempt])
-  return { checking, retry: () => setAttempt((n) => n + 1) }
+  function retry() {
+    setChecking(true)
+    setAttempt((n) => n + 1)
+  }
+  return { checking, retry }
 }

@@ -352,9 +352,10 @@ it.each(['before commit', 'after commit'])(
   async (phase) => {
     const key = randomUUID()
     const save = dbStore.save.bind(dbStore)
-    const write = jest.spyOn(dbStore, 'save').mockImplementationOnce(async (o, n) => {
+    const write = jest.spyOn(dbStore, 'save').mockImplementationOnce(async (o, n, effect) => {
       expect(n.status).toBe('APPROVED')
-      if (phase === 'after commit') await save(o, n)
+      expect(effect).toBe('assign')
+      if (phase === 'after commit') await save(o, n, effect)
       throw Error('write interrupted')
     })
     try {

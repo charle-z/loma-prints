@@ -539,6 +539,12 @@ input::placeholder {
     font-size: 16px;
   }
 }
+@media (min-width: 871px), (min-width: 600px) and (max-height: 460px) {
+  .gallery,
+  figure {
+    display: block;
+  }
+}
 @media (min-width: 871px) {
   header {
     height: clamp(62px, 10vh, 100px);
@@ -553,10 +559,6 @@ input::placeholder {
     gap: clamp(38px, 5.8vw, 90px);
     margin-inline: var(--pad);
     max-width: none;
-  }
-  .gallery,
-  figure {
-    display: block;
   }
   figcaption {
     margin: 11px 0 0;
@@ -619,7 +621,6 @@ input::placeholder {
 }
 @media (max-width: 480px) {
   header span {
-    font-size: 13px;
     text-align: left;
     max-width: 150px;
     line-height: 1.16;
@@ -674,10 +675,6 @@ input::placeholder {
     gap: 18px;
     margin-inline: 3vw;
     max-width: none;
-  }
-  .gallery,
-  figure {
-    display: block;
   }
   .photo {
     max-height: 53dvh;

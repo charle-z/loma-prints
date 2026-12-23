@@ -7,7 +7,7 @@ import {
   TransactWriteCommand,
   PutCommand,
 } from '@aws-sdk/lib-dynamodb'
-import { Order, Store, stockEffect } from './checkout'
+import type { Order, Store, StockEffect } from './checkout'
 import { Product, Shipping, type posters } from '../shared/checkout'
 export const TableName = process.env.TABLE || 'loma-local'
 const client = new DynamoDBClient(
@@ -155,9 +155,8 @@ export class Inventory implements Store {
       throw e
     }
   }
-  async save(o: Order, n: Order) {
+  async save(o: Order, n: Order, effect: StockEffect) {
     const terminal = n.status !== 'PENDING'
-    const effect = stockEffect[n.status]
     const values = {
       ':status': n.status,
       ':c': n.checks,

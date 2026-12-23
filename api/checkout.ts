@@ -46,21 +46,27 @@ type Fulfillment = {
   customerRecorded: boolean
   delivery: (Pick<Receipt, 'reference' | 'product'> & { state: string }) | null
 }
-export const stockEffect = {
-  APPROVED: 'assign',
-  DECLINED: 'release',
-  VOIDED: 'release',
-  ERROR: 'release',
-  REVIEW: 'hold',
-  PENDING: 'hold',
-} as const satisfies Record<Status, 'assign' | 'release' | 'hold'>
+export type StockEffect = 'assign' | 'release' | 'hold'
+function stockEffect(status: Status): StockEffect {
+  switch (status) {
+    case 'APPROVED':
+      return 'assign'
+    case 'DECLINED':
+    case 'VOIDED':
+    case 'ERROR':
+      return 'release'
+    case 'REVIEW':
+    case 'PENDING':
+      return 'hold'
+  }
+}
 export interface Store {
   catalog(): Promise<Product[]>
   fulfillment(attemptId: string): Promise<Fulfillment | undefined>
   read(attemptId: string): Promise<Order | 'CLOSED' | undefined>
   closeIfMissing(attemptId: string): Promise<void>
   reserve(o: Order, p: Product, c: Checkout['customer']): Promise<boolean>
-  save(o: Order, next: Order): Promise<Order>
+  save(o: Order, next: Order, effect: StockEffect): Promise<Order>
   due(now: number): Promise<{ attemptId: string; due: number }[]>
   defer(attemptId: string, due: number): Promise<void>
 }
@@ -187,7 +193,11 @@ export class CheckoutService {
     if (status === 'PENDING' && checks > 16) status = 'REVIEW'
     const due =
       status === 'PENDING' ? Date.now() + Math.min(60000, 1000 * 2 ** checks) : undefined
-    const result = await this.store.save(o, { ...o, status, remote, due, checks })
+    const result = await this.store.save(
+      o,
+      { ...o, status, remote, due, checks },
+      stockEffect(status),
+    )
     console.info(
       JSON.stringify({ event: 'payment', reference: o.reference, status: result.status, checks }),
     )
