@@ -49,6 +49,10 @@ Las unidades disponibles, retenidas y vendidas suman el inventario inicial. Un r
 
 Si se repite la referencia, se pierde la respuesta o falla la validación del mensaje, no se da por hecho que el cobro falló. Con un identificador externo se puede consultar el estado original. Sin él, el pago queda en `REVIEW` hasta que alguien lo concilie. La tienda no reenvía el cobro.
 
+Cerrar la pestaña no detiene la conciliación de pagos pendientes. Si las consultas automáticas se agotan y se perdió la pestaña original, conserva la referencia del aviso y contrasta el identificador, la referencia, el importe y la moneda con el proveedor. Si hay diferencias o falta una confirmación definitiva, mantén la reserva. La demo no incluye una consola para ajustar pedidos manualmente. Evita editar el inventario por separado.
+
+Un 429 o un 5xx de la pasarela genera `gateway_error`. Revisa la operación, el código HTTP y la duración. Para errores internos, contrasta la hora del aviso con los errores de Lambda y los registros de acceso. No hay trazas con el cuerpo del pedido ni con los mensajes originales de las excepciones.
+
 Cuando falla dos veces el guardado inicial de un resultado con identificador externo, busca el evento `reconcile_attention` con motivo `save`. Consulta el pedido por su referencia antes de intervenir. La escritura pudo completarse aunque se perdiera la respuesta. Si la referencia sigue sin confirmación, conserva la reserva y verifica el estado con el proveedor. El adaptador limita los reintentos por conflicto de DynamoDB a dos por escritura.
 
 ### Si se corta la conexión al pagar
@@ -57,7 +61,7 @@ Una consulta que responde `404 MISSING` solo indica que aún no se encontró el 
 
 - Si ya existe la reserva, el cierre no la modifica. Se recupera su estado sin volver a solicitar un cobro.
 - Si el cierre gana, la API responde `409 CLOSED`. La tienda avisa que no se creó el pedido y permite iniciar otro. La marca de cierre bloquea una solicitud tardía con la clave anterior. Solo lleva la clave derivada, el indicador de cierre y el vencimiento de siete días. No crea cliente o entrega ni mueve stock.
-- Si la red sigue sin responder, la tienda conserva la clave. Un error de conexión no es evidencia suficiente para volver a cobrar.
+- Si la red sigue sin responder tras cinco consultas, la tienda muestra un aviso y conserva la clave en la pestaña. **Consultar estado** recupera ese intento sin volver a cobrar.
 
 ## Medición local
 

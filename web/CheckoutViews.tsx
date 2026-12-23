@@ -145,7 +145,7 @@ export function PaymentStatus({
         : result === 'APPROVED'
           ? 'reserved'
           : 'released'
-  const { checking, retry } = usePaymentStatus(
+  const { checking, unavailable, retry } = usePaymentStatus(
     step === 'status' && result === 'PENDING' ? key : undefined,
     !!receipt,
     onClosed,
@@ -165,7 +165,11 @@ export function PaymentStatus({
           {t('reference')} <code>{receipt.reference}</code>
         </p>
       )}
-      <p>{t(detail)}</p>
+      {result === 'PENDING' && unavailable ? (
+        <p role="alert">{t('statusUnavailable')}</p>
+      ) : (
+        <p>{t(detail)}</p>
+      )}
       {result === 'PENDING' ? (
         <button className="cta" disabled={step === 'sending' || checking} onClick={retry}>
           {t(checking ? 'checking' : 'checkStatus')}

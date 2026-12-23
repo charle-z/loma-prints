@@ -232,11 +232,11 @@ it.each([null, { currency: 'USD' }, { amount: 10 }, { reference: 'wrong' }])(
     expect(await record(k, 'delivery')).toBeUndefined()
   },
 )
-it('lets a fourth payment advance even when the first three reads keep failing', async () => {
-  await reset(4)
+it('defers a full page of failed reads so the next payment can advance', async () => {
+  await reset(11)
   const orders: Order[] = []
   provider.charge.mockImplementation(async (o) => payment(o, 'PENDING'))
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 11; i++) {
     const k = randomUUID()
     await service.pay(k, input)
     const order = await savedOrder(k)
@@ -250,8 +250,8 @@ it('lets a fourth payment advance even when the first three reads keep failing',
       }),
     )
   }
-  const last = orders[3]
-  const jammed = new Set(orders.slice(0, 3).map((o) => o.attemptId))
+  const last = orders[10]
+  const jammed = new Set(orders.slice(0, 10).map((o) => o.attemptId))
   const read = dbStore.read.bind(dbStore)
   const spy = jest.spyOn(dbStore, 'read').mockImplementation(async (pk) => {
     if (jammed.has(pk)) throw Error('temporary read failure')
@@ -260,9 +260,15 @@ it('lets a fourth payment advance even when the first three reads keep failing',
   const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
   try {
     provider.lookup.mockResolvedValueOnce(payment(last))
+    const before = Date.now()
     await service.reconcile()
-    expect(provider.lookup).toHaveBeenCalledTimes(1)
-    await dbStore.defer(last.attemptId, 4)
+    expect(provider.lookup).not.toHaveBeenCalled()
+    for (const pk of jammed) {
+      const held = await read(pk)
+      expect(held.ok && held.value.due).toBeGreaterThanOrEqual(before + 60000)
+    }
+    await service.reconcile()
+    await dbStore.defer(last.attemptId, 11)
     expect(await read(last.attemptId)).toMatchObject({ ok: true, value: { status: 'APPROVED' } })
     expect(await dbStore.fulfillment(last.attemptId)).toMatchObject({
       ok: true,
@@ -270,7 +276,7 @@ it('lets a fourth payment advance even when the first three reads keep failing',
     })
     for (const pk of jammed)
       expect(await read(pk)).toMatchObject({ ok: true, value: { status: 'PENDING', checks: 1 } })
-    expect(provider.charge).toHaveBeenCalledTimes(4)
+    expect(provider.charge).toHaveBeenCalledTimes(11)
     expect(provider.lookup).toHaveBeenCalledTimes(1)
     expect(await stock()).toBe(0)
   } finally {

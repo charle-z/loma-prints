@@ -151,7 +151,7 @@ export class Sandbox implements Payments {
         JSON.stringify({ event: 'gateway', ms: Date.now() - start, http: response.status }),
       )
       if (!response.ok) {
-        if (response.status === 401)
+        if (response.status === 401 || response.status === 429 || response.status >= 500)
           logGatewayFailure(undefined, body ? 'charge' : 'lookup', start, response.status)
         if (body && [401, 422].includes(response.status)) {
           return fail((await rejectedBeforeCharge(response, start)) ? 'refused' : 'unconfirmed')

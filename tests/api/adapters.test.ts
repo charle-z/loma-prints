@@ -151,6 +151,26 @@ it('releases only explicit pre-charge refusals, never a lookup or a duplicate re
     })),
   )
 })
+it.each([429, 503])(
+  'signals a lookup outage on %i without treating it as a refusal',
+  async (status) => {
+    const gateway = new Sandbox({ publicKey: 'test', secret: 'test', integrity: 'test' })
+    const send = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(new Response('private', { status }))
+    expect(await gateway.lookup('abc')).toEqual({ ok: false, error: 'unconfirmed' })
+    expect(send).toHaveBeenCalledTimes(1)
+    const [line] = jest.mocked(console.warn).mock.calls[0] ?? []
+    expect(line).toBeDefined()
+    expect(JSON.parse(line)).toEqual({
+      event: 'gateway_error',
+      kind: 'http',
+      http: status,
+      operation: 'lookup',
+      ms: expect.any(Number),
+    })
+  },
+)
 it('signs requests, bounds failures, and never automatically retries a charge', async () => {
   expect(() => credentials({})).toThrow()
   const keys = {
