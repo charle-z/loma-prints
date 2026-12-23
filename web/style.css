@@ -539,12 +539,6 @@ input::placeholder {
     font-size: 16px;
   }
 }
-@media (min-width: 871px), (min-width: 600px) and (max-height: 460px) {
-  .gallery,
-  figure {
-    display: block;
-  }
-}
 @media (min-width: 871px) {
   header {
     height: clamp(62px, 10vh, 100px);
@@ -553,12 +547,10 @@ input::placeholder {
     font-size: 44px;
   }
   main {
-    display: grid;
     grid-template-columns: minmax(0, 1.6fr) minmax(340px, 1fr);
     align-items: start;
     gap: clamp(38px, 5.8vw, 90px);
     margin-inline: var(--pad);
-    max-width: none;
   }
   figcaption {
     margin: 11px 0 0;
@@ -600,7 +592,7 @@ input::placeholder {
     padding-top: 16px;
   }
 }
-@media (max-width: 550px) and (max-height: 700px), (min-width: 600px) and (max-height: 460px) {
+@media (max-width: 550px) and (max-height: 700px), (max-height: 460px) {
   .description {
     padding-top: 6px;
   }
@@ -665,48 +657,56 @@ input::placeholder {
     object-fit: contain;
   }
 }
-@media (min-width: 600px) and (max-height: 460px) {
-  header {
-    height: 48px;
-  }
+@media (min-width: 871px), (min-width: 600px) and (max-height: 460px) {
   main {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 18px;
-    margin-inline: 3vw;
     max-width: none;
   }
-  .photo {
-    max-height: 53dvh;
-    object-fit: contain;
+  .gallery,
+  figure {
+    display: block;
   }
-  figcaption {
-    margin: 5px 0;
-    text-align: center;
-  }
-  .license {
-    display: inline;
-    margin-left: 6px;
-  }
-  .selector {
-    justify-content: center;
-    margin: 0;
-  }
-  .description {
-    padding: 0;
-  }
-  h1 {
-    font-size: 28px;
-  }
-  .stock {
-    margin: 0;
-  }
-  .description dl {
-    margin-block: 7px;
-  }
-  .description .cta {
-    font-size: 15px;
-    min-height: 46px;
-    padding: 10px 13px;
+  @media (max-height: 460px) {
+    header {
+      height: 48px;
+    }
+    main {
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+      margin-inline: 3vw;
+    }
+    .photo {
+      max-height: 53dvh;
+      object-fit: contain;
+    }
+    figcaption {
+      margin: 5px 0;
+      text-align: center;
+    }
+    .license {
+      display: inline;
+      margin-left: 6px;
+    }
+    .selector {
+      justify-content: center;
+      margin: 0;
+    }
+    .description {
+      padding: 0;
+    }
+    h1 {
+      font-size: 28px;
+    }
+    .stock {
+      margin: 0;
+    }
+    .description dl {
+      margin-block: 7px;
+    }
+    .description .cta {
+      font-size: 15px;
+      min-height: 46px;
+      padding: 10px 13px;
+    }
   }
 }
