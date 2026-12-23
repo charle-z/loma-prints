@@ -32,6 +32,63 @@ export function credentials(config: Record<string, string | undefined> = process
     throw Error('Configure sandbox credentials')
   return { publicKey, secret, integrity }
 }
+function logGatewayFailure(
+  error: unknown,
+  operation: 'key' | 'charge' | 'lookup',
+  start: number,
+  http?: number,
+) {
+  const kind =
+    error instanceof z.ZodError || error instanceof SyntaxError
+      ? 'contract'
+      : (error instanceof Error || error instanceof DOMException) && error.name === 'TimeoutError'
+        ? 'timeout'
+        : 'transport'
+  console.warn(
+    JSON.stringify({
+      event: 'gateway_error',
+      kind: http === undefined ? kind : http === 200 ? 'contract' : 'http',
+      code:
+        error instanceof TypeError &&
+        error.cause instanceof Error &&
+        'code' in error.cause &&
+        typeof error.cause.code === 'string' &&
+        /^[A-Z_]{2,40}$/.test(error.cause.code)
+          ? error.cause.code
+          : undefined,
+      operation,
+      http,
+      ms: Date.now() - start,
+    }),
+  )
+  return kind
+}
+export async function tokenizationKey(publicKey: string) {
+  const start = Date.now()
+  let http: number | undefined
+  try {
+    const response = await fetch(baseURL + '/tokens/keys/tokenization', {
+      headers: { Authorization: 'Bearer ' + publicKey },
+      signal: AbortSignal.timeout(4500),
+      redirect: 'error',
+    })
+    http = response.status
+    if (!response.ok) throw Error('Key unavailable')
+    const pem = z
+      .string()
+      .trim()
+      .max(2048)
+      .parse((await response.json()).data?.publicKey)
+    const encoded = pem
+      .match(/^-----BEGIN PUBLIC KEY-----([A-Za-z0-9+/=\s]+)-----END PUBLIC KEY-----$/)?.[1]
+      .replace(/\s/g, '')
+    if (!encoded) throw Error('Invalid public key')
+    return { pem: `-----BEGIN PUBLIC KEY-----\n${encoded}\n-----END PUBLIC KEY-----` }
+  } catch (error) {
+    logGatewayFailure(error, 'key', start, http)
+    throw Error('Key unavailable')
+  }
+}
 const invalidFields = z.record(z.string(), z.array(z.string().min(1)).min(1))
 const checkoutFields = new Set([
   'customer_email',
@@ -101,29 +158,7 @@ export class Sandbox implements Payments {
       const { amount_in_cents, ...result } = payment.parse(await response.json()).data
       return success({ ...result, amount: amount_in_cents })
     } catch (error) {
-      const kind =
-        error instanceof z.ZodError || error instanceof SyntaxError
-          ? 'contract'
-          : error instanceof Error && error.name === 'TimeoutError'
-            ? 'timeout'
-            : 'transport'
-      console.warn(
-        JSON.stringify({
-          event: 'gateway_error',
-          kind,
-          code:
-            error instanceof TypeError &&
-            error.cause instanceof Error &&
-            'code' in error.cause &&
-            typeof error.cause.code === 'string' &&
-            /^[A-Z_]{2,40}$/.test(error.cause.code)
-              ? error.cause.code
-              : undefined,
-          operation: body ? 'charge' : 'lookup',
-          ms: Date.now() - start,
-        }),
-      )
-      return fail(kind)
+      return fail(logGatewayFailure(error, body ? 'charge' : 'lookup', start))
     }
   }
 }

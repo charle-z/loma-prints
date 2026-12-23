@@ -5,7 +5,7 @@ Región us-east-1. El sitio y la API se sirven bajo el mismo dominio. Usa solo d
 ```mermaid
 flowchart LR
   B["Móvil o escritorio"] -->|HTTPS · mismo origen| G["API Gateway HTTP API · límite por etapa"]
-  B -->|Tarjeta ficticia y llave pública| P["Entorno de pruebas del proveedor"]
+  B -->|Tarjeta ficticia cifrada con JWE| P["Entorno de pruebas del proveedor"]
   subgraph AWS["Cuenta personal · us-east-1"]
     G -->|Invocación restringida| F["Lambda Node.js · React estático y Nest"]
     S["Programador · cada 5 min"] -->|Reconciliar sin repetir el cobro| F
@@ -19,19 +19,28 @@ flowchart LR
     T -->|Requiere confirmar suscripción| E["Correo privado de alertas"]
     U["AWS Budgets · gasto mensual"] -->|50 y 100 por ciento| E
   end
+  F -->|Consulta de la llave pública de cifrado| P
   F -->|Token, referencia, monto y firma| P
 ```
 
-## Límites
+## Qué pasa si se corta la conexión al pagar
+
+Supongamos que queda un solo afiche. Cuando confirmas la compra, la tienda reserva esa unidad y guarda el intento en una misma operación. Así, aunque dos personas confirmen al tiempo, solo una llega a solicitar el cobro.
+
+Si se corta la conexión justo después, la pasarela pudo haber aprobado el pago. Por eso la tienda conserva la reserva y consulta el mismo intento. Si se confirma el pago, asigna la entrega. Si se confirma el rechazo, libera la unidad. Si falta información para decidir, el pedido queda en revisión.
+
+## Cómo se organiza el código
+
+El [controlador de NestJS](../api/http.ts) y la [tarea programada](../api/cloud.ts) llaman al mismo [servicio de compra](../api/checkout.ts). Ahí están las reglas para reservar, cobrar y decidir qué hacer con la respuesta. El servicio usa dos [puertos](../api/ports.ts). `Store` define las operaciones de [inventario y pedidos](../api/store.ts) y `Payments` las de la [pasarela](../api/payments.ts). En las pruebas podemos simular una pasarela que deja de responder y comprobar en la base qué pasó con la reserva.
+
+La tienda le pide el cobro directamente a la pasarela para darle una respuesta al comprador en ese momento. Si el pago sigue pendiente y el comprador cierra la pestaña, la tarea programada sigue consultando el estado. Una cola añadiría otro paso y todavía habría que averiguar si la pasarela alcanzó a cobrar.
+
+## Tráfico y acceso
 
 Una primera visita usa siete solicitudes al mismo origen. Las seis miniaturas viajan con la aplicación y solo la foto seleccionada se descarga a tamaño completo. API Gateway admite una ráfaga de 30 solicitudes para dar margen a varias aperturas simultáneas. La tasa sostenida sigue en cinco por segundo para la demostración.
 
-El controlador HTTP y la tarea programada llaman al mismo servicio de compra. Este depende de dos puertos, inventario y pagos. Cambiar la pasarela por una simulación no cambia las reglas de reserva, entrega ni conciliación. Los errores de negocio interrumpen la operación antes del siguiente efecto. Por ejemplo, un importe modificado se rechaza antes de reservar. Un fallo de transporte después de cobrar puede tener un resultado incierto y requiere conciliación.
-
-El comprador necesita una referencia enseguida. La solicitud de pago es directa y la conciliación periódica usa un evento programado. Agregar una cola al cobro exigiría distinguir publicación, recepción y reintentos sin resolver por sí solo un tiempo de espera de la pasarela.
-
-- Público por HTTPS solo el sitio y las tres operaciones de compra. No hay ruta administrativa, listado de compradores o búsqueda por correo. La clave UUID de recuperación viaja en un encabezado, nunca en la URL. El comprobante muestra solo referencia, artículo, importe y estado.
-- Solo el navegador transmite el número ficticio y el CVC al tokenizador. La API rechaza campos extra. La llave pública se facilita al cliente, la privada y el secreto de integridad nunca salen del servidor. El proceso no necesita permisos de escritura en Parameter Store.
+- Por HTTPS se exponen el sitio y [cinco operaciones](../README.md#api) para ver el catálogo, obtener la llave pública de cifrado, comprar, consultar el estado y comprobar la entrega. No hay ruta administrativa, listado de compradores o búsqueda por correo. La clave de recuperación viaja en el encabezado `Idempotency-Key`. El comprobante muestra solo referencia, artículo, importe y estado.
+- Al abrir el formulario, la API obtiene la llave pública de cifrado del proveedor porque el navegador no puede leerla directamente desde el origen de la tienda. La ruta solo consulta una dirección fija del entorno de pruebas. El navegador usa esa llave para cifrar la tarjeta y envía el mensaje directamente al proveedor. La llave privada del comercio y el secreto de integridad se quedan en el servidor.
 - El rol de la función solo necesita leer su parámetro, escribir sus registros y operar su tabla e índice. Sin rol administrador, URL pública de Lambda, bases abiertas, acceso SSH, NAT ni servidores permanentes. La tabla es un servicio administrado con autorización IAM. El tráfico saliente usa TLS. Sin VPC dedicada no existe filtrado de salida a nivel de red.
 - El almacenamiento privado de artefactos de despliegue solo sirve para publicar el paquete. Nunca se suben archivos de entorno, comprobantes de UAT, el enunciado ni datos de la sesión.
 - No hay análisis de terceros ni scripts externos. La política CSP limita scripts y conexiones. Los documentos de aceptación se cargan del comercio. El sitio de pruebas no acredita cumplimiento PCI DSS. Para operar en producción habría que revisar el alcance con el adquirente, priorizar campos alojados, gestionar integridad e inventario de scripts y detección de alteraciones, accesos, retención, alertas e incidentes.
@@ -64,7 +73,11 @@ El borrado diferido de los datos temporales no libera inventario. Cada cambio mo
 
 Cada cinco minutos se consultan hasta tres pedidos vencidos en orden de fecha. Si la lectura o el procesamiento de uno falla, se pospone su próxima consulta un minuto. La escritura exige que siga pendiente y que conserve la fecha observada. Así, si cambia entre consultas, prevalece la actualización concurrente. La reprogramación no cobra, no altera el inventario ni consume una comprobación de la pasarela. Un cuarto pedido vencido puede avanzar en el siguiente ciclo. Si tampoco se puede escribir en la base, el proceso registra el fallo y continúa con el lote. La indexación es eventual.
 
-Se configura una ventana de recuperación de un día en DynamoDB. Si hay que restaurar, detener nuevas escrituras y el programador, restaurar en una tabla aparte y comparar pedidos, reservas y entregas con los movimientos posteriores al punto elegido. Conciliar las diferencias por referencia con la pasarela antes de cambiar de tabla. Verificar permisos, índice y vencimientos y reactivar el tráfico solo cuando el saldo cuadre. Restaurar una tabla no revierte cobros externos.
+## Recuperación de la tabla
+
+DynamoDB conserva un día de historial. Para probar la recuperación, restaura el punto elegido en una tabla aparte. Comprueba las existencias por afiche, los importes y que cada pago aprobado tenga una sola entrega dentro del plazo de retención. La tienda puede seguir usando la tabla original durante el simulacro.
+
+Si hay que sustituir la tabla, pausa las escrituras y la tarea programada antes del cambio. Restaurar datos no revierte cobros. Reconstruye los movimientos posteriores al punto elegido y concilia las diferencias por referencia con la pasarela. Verifica el índice, los permisos, las alertas y el cifrado. Vuelve a configurar el vencimiento de registros y la recuperación continua en la nueva tabla. Reactiva el tráfico cuando cuadren los pedidos y el inventario.
 
 ## Decisiones y coste
 

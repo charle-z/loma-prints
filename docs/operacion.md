@@ -7,7 +7,7 @@
 Con la aplicación ya compilada, inicia otra instancia de DynamoDB Local para uso manual en una terminal dedicada, desde la raíz del proyecto. Este ejemplo usa memoria volátil.
 
 ```sh
-java -Djava.library.path=.local/db/DynamoDBLocal_lib -jar .local/db/DynamoDBLocal.jar -sharedDb -inMemory -disableTelemetry -port 8137
+java "-Djava.library.path=.local/db/DynamoDBLocal_lib" -jar .local/db/DynamoDBLocal.jar -sharedDb -inMemory -disableTelemetry -port 8137
 ```
 
 Crea un archivo local `.env` ignorado por Git con tus propios valores de pruebas para `PAY_PUBLIC`, `PAY_PRIVATE` y `PAY_INTEGRITY`. Añade `SANDBOX_URL` con la URL base HTTPS del entorno de pruebas suministrado, incluido el sufijo `/v1` sin barra final. No se admiten llaves de producción. En otra terminal ejecuta lo siguiente.
@@ -26,19 +26,22 @@ La [colección de Postman](Loma.postman_collection.json) tiene seis solicitudes.
 
 1. En `origin` deja la URL local o usa la [tienda publicada](https://2ta1ij7mll.execute-api.us-east-1.amazonaws.com/) sin la barra final. Ejecuta **Disponibilidad**. Comprueba que `baseURL` sea del sandbox y copia ese valor en `gateway`. Copia la llave pública en `publicKey`.
 2. En **Consultar documentos de prueba**, abre los enlaces `permalink` de `data.presigned_acceptance` y `data.presigned_personal_data_auth`. Solo si aceptas, copia el `acceptance_token` de cada objeto en `acceptance` y `personal`, en ese orden.
-3. Ejecuta **Tokenizar la tarjeta ficticia**. Usa el ejemplo incluido para aprobar o la segunda Visa del README para rechazar. Guarda `data.id` en `token`. El número se envía únicamente al sandbox.
+3. Desde la raíz del proyecto, ejecuta `node scripts/demo-card.mjs approve` o `node scripts/demo-card.mjs decline`. Para el despliegue en AWS añade `aws` al final del comando. El programa pide la llave pública a la tienda y genera un mensaje cifrado con datos ficticios. Copia el resultado en `payload`, ejecuta **Tokenizar la tarjeta ficticia en sandbox** y guarda `data.id` en `token`. Genera un nuevo mensaje para cada intento.
 4. Ejecuta **Comprar**. Si `key` está vacía, el script genera un UUID v4. Conserva la clave aunque se corte la conexión.
 5. Consulta el estado del mismo intento. Si sigue pendiente, espera antes de volver a consultar.
 6. Comprueba el cliente y la entrega. Solo debe haber entrega si se aprobó. Para otra compra, vacía `key` y genera un token nuevo.
 
 | Operación                       | Resultado                                                                                                                                                            |
 | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/products`             | 200 con nombre, descripción, existencias, precios, URL del entorno y llave pública de tokenización                                                                   |
+| `GET /api/products`             | 200 con nombre, descripción, existencias, precios, URL del entorno y llave pública del comercio                                                                      |
+| `GET /api/tokenization-key`     | 200 con la llave pública de cifrado en `pem`. Si falla la consulta al proveedor o el formato es inesperado, devuelve 502 con `KEY_UNAVAILABLE`.                      |
 | `POST /api/transactions`        | 200 con comprobante para resultados definitivos o 202 si queda pendiente o en revisión                                                                               |
 | `POST /api/transactions/status` | 200 con el estado. Puede conciliar una operación pendiente si ya venció la espera                                                                                    |
 | `GET /api/fulfillment`          | 200 con `customerRecorded` y `delivery`. La entrega solo se asigna después de aprobar y se ocultan los datos de contacto. Devuelve 404 si no hay registros vigentes. |
 
 Los dos POST y la consulta de entrega requieren `Idempotency-Key`. Repetir la misma solicitud conserva el comprobante, incluso si el precio cambió después. La consulta admite un cuerpo vacío `{}`. Si recibes 400 con `INVALID_KEY`, revisa que `Idempotency-Key` sea un UUID v4. Con `INVALID`, revisa el cuerpo de la solicitud. Un 404 indica que falta el recurso y un 409 señala un conflicto de precio, inventario o clave. La consulta devuelve un comprobante sin datos de contacto. La ruta de compra admite un token y rechaza campos adicionales de tarjeta.
+
+Si recibes `502 KEY_UNAVAILABLE`, revisa el evento `gateway_error` con operación `key`. Distingue entre problemas de transporte, tiempo de espera, estado HTTP y formato de la respuesta. En esta etapa aún no hay cobro ni reserva. Puedes volver a preparar el formulario.
 
 ### Qué pasa con la reserva
 

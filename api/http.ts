@@ -14,6 +14,7 @@ import { NestFactory } from '@nestjs/core'
 import { json, static as assets } from 'express'
 import helmet from 'helmet'
 import { CheckoutService } from './checkout'
+import { tokenizationKey } from './payments'
 import type { Result } from './ports'
 import type { Response } from 'express'
 const errors = {
@@ -38,6 +39,14 @@ export async function application(
   class CheckoutController {
     @Get('products') async products() {
       return { products: await service.catalog(), publicKey, baseURL }
+    }
+    @Get('tokenization-key')
+    async key() {
+      try {
+        return await tokenizationKey(publicKey)
+      } catch {
+        throw new HttpException({ code: 'KEY_UNAVAILABLE' }, 502)
+      }
     }
     @Get('fulfillment')
     async fulfillment(@Headers('idempotency-key') key: string) {
