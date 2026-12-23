@@ -38,8 +38,8 @@ Las pruebas usan una base en memoria y simulan la pasarela. No requieren credenc
 
 | Área     | Casos | Sentencias |   Ramas | Funciones |  Líneas |
 | -------- | ----: | ---------: | ------: | --------: | ------: |
-| API      |    35 |    91,41 % | 85,02 % |   91,42 % | 92,61 % |
-| Interfaz |    34 |    94,31 % | 90,06 % |   95,32 % | 96,05 % |
+| API      |    35 |    91,54 % | 85,16 % |   91,54 % | 92,70 % |
+| Interfaz |    34 |    94,38 % | 90,06 % |   95,45 % | 96,11 % |
 
 Pasaron 69 pruebas unitarias, 20 de integración y 21 de navegador en Chromium, Firefox y WebKit. El benchmark también comprueba que cuatro envíos con la misma clave generen un solo cobro y que, si cuatro compradores piden la última unidad, solo uno la obtenga.
 
@@ -56,7 +56,7 @@ La interfaz usa React y Redux Toolkit. El controlador de NestJS delega la compra
 | `POST /api/transactions/status` | Consulta el estado sin repetir el cobro.                    |
 | `GET /api/fulfillment`          | Confirma el registro del cliente y si se asignó la entrega. |
 
-Usa un UUID v4 nuevo como `Idempotency-Key` para cada compra. Conserva esa clave para las consultas de estado y entrega. [Ejemplos, respuestas y errores](docs/operacion.md#contrato-http).
+Para comprar en Postman sigue los [seis pasos del sandbox](docs/operacion.md#contrato-http). Los dos pasos intermedios obtienen los documentos y el token de prueba. Postman genera la `Idempotency-Key` si está vacía. Usa la misma clave al repetir una solicitud y al consultar el estado o la entrega.
 
 ### Modelo de datos en DynamoDB
 
