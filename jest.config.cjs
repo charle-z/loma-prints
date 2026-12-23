@@ -2,6 +2,7 @@ const name = process.env.SUITE
 if (!['api', 'web', 'integration'].includes(name)) throw Error('Use pnpm test')
 module.exports = {
   testEnvironment: name === 'web' ? 'jsdom' : 'node',
+  moduleNameMapper: { '\\.webp\\?inline$': '<rootDir>/tests/image.cjs' },
   testMatch:
     name === 'integration'
       ? ['**/tests/api/*.integration.ts']

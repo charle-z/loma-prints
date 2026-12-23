@@ -361,6 +361,7 @@ it('focuses the incorrect delivery field before sending a card', async () => {
   fields()
   const calls = fetcher.mock.calls.length
   type('name', 'A')
+  type('email', 'invalid')
   await click('Revisar compra')
   expect(screen.getByLabelText(/Nombre de quien recibe/)).toHaveFocus()
   expect(await screen.findByRole('alert')).toHaveTextContent(/dos caracteres/)
@@ -370,6 +371,9 @@ it('focuses the incorrect delivery field before sending a card', async () => {
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Español' }))
   type('name', 'Li')
   expect(screen.queryByRole('alert')).toBeNull()
+  await click('Revisar compra')
+  expect(screen.getByLabelText('Correo electrónico')).toHaveFocus()
+  type('email', 'qa@example.org')
   type('city', 'B')
   await click('Revisar compra')
   expect(screen.getByLabelText(/Ciudad/)).toHaveFocus()

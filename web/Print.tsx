@@ -2,7 +2,11 @@ import type { Message } from './es'
 import type { ReactNode } from 'react'
 import { posters, Product, money, total } from '../shared/checkout'
 import { Switch, useLocale } from './language'
+import colina from './thumbnails/colina.webp?inline'
+import cumbre from './thumbnails/cumbre.webp?inline'
+import rio from './thumbnails/rio.webp?inline'
 
+const thumbnails = { colina, cumbre, rio }
 export const size = '40 × 30 cm'
 type Art = (typeof posters)[number]
 function Gallery({ art, select }: { art: Art; select?: (id: string) => void }) {
@@ -38,7 +42,7 @@ function Gallery({ art, select }: { art: Art; select?: (id: string) => void }) {
             disabled={!select}
             onClick={() => select?.(x.id)}
           >
-            <img src={'/' + x.id + '.webp'} alt="" width="80" height="56" />
+            <img src={thumbnails[x.id]} alt="" width="80" height="56" />
             <span>{x.name}</span>
           </button>
         ))}

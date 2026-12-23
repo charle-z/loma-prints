@@ -24,6 +24,8 @@ flowchart LR
 
 ## Límites
 
+Una primera visita usa siete solicitudes al mismo origen. Las tres miniaturas viajan con la aplicación y solo la foto seleccionada se descarga a tamaño completo. API Gateway admite una ráfaga de 30 solicitudes para dar margen a varias aperturas simultáneas. La tasa sostenida sigue en cinco por segundo para la demostración.
+
 El controlador HTTP y la tarea programada llaman al mismo servicio de compra. Este depende de dos puertos, inventario y pagos. Cambiar la pasarela por una simulación no cambia las reglas de reserva, entrega ni conciliación. Los errores de negocio interrumpen la operación antes del siguiente efecto. Por ejemplo, un importe modificado se rechaza antes de reservar. Un fallo de transporte después de cobrar puede tener un resultado incierto y requiere conciliación.
 
 El comprador necesita una referencia enseguida. La solicitud de pago es directa y la conciliación periódica usa un evento programado. Agregar una cola al cobro exigiría distinguir publicación, recepción y reintentos sin resolver por sí solo un tiempo de espera de la pasarela.

@@ -372,26 +372,70 @@ it.each(['before commit', 'after commit'])(
       throw Error('write interrupted')
     })
     try {
-      await expect(service.pay(key, input)).rejects.toThrow('write interrupted')
-    } finally {
-      write.mockRestore()
-    }
-    const booked = await savedOrder(key)
-    const restarted = new CheckoutService(new Inventory(), provider)
-    const clock = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 31000)
-    try {
-      const committed = phase === 'after commit'
-      const receipt = await restarted.check(key)
-      expect(receipt).toMatchObject({
-        value: { reference: booked.reference, status: committed ? 'APPROVED' : 'REVIEW' },
-      })
-      expect(await restarted.pay(key, input)).toEqual(receipt)
+      const first = await service.pay(key, input)
+      expect(first).toMatchObject({ value: { status: 'APPROVED' } })
+      expect(write).toHaveBeenCalledTimes(2)
+      const booked = await savedOrder(key)
+      expect(booked).toMatchObject({ status: 'APPROVED', remote: 'p1', checks: 1 })
+      const restarted = new CheckoutService(new Inventory(), provider)
+      expect(await restarted.check(key)).toEqual(first)
+      expect(await restarted.pay(key, input)).toEqual(first)
       expect(provider.charge).toHaveBeenCalledTimes(1)
       expect(provider.lookup).not.toHaveBeenCalled()
       expect(await stock()).toBe(0)
-      expect(!!(await record(key, 'delivery'))).toBe(committed)
+      expect(await record(key, 'delivery')).toMatchObject({ reference: booked.reference })
     } finally {
-      clock.mockRestore()
+      write.mockRestore()
     }
   },
 )
+
+it('recovers a confirmed refusal without charging again or releasing stock twice', async () => {
+  const key = randomUUID()
+  provider.charge.mockResolvedValueOnce({ ok: false, error: 'refused' })
+  const write = jest.spyOn(dbStore, 'save').mockRejectedValueOnce(Error('write interrupted'))
+  try {
+    const first = await service.pay(key, input)
+    expect(first).toMatchObject({ value: { status: 'ERROR' } })
+    expect(await service.pay(key, input)).toEqual(first)
+    expect(write).toHaveBeenCalledTimes(2)
+    expect(provider.charge).toHaveBeenCalledTimes(1)
+    expect(await stock()).toBe(1)
+    expect(await record(key, 'delivery')).toBeUndefined()
+  } finally {
+    write.mockRestore()
+  }
+})
+
+it('flags a sustained write outage without charging twice or releasing the unit', async () => {
+  const key = randomUUID()
+  const write = jest.spyOn(dbStore, 'save').mockRejectedValue(new Error('private detail'))
+  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+  const clock = jest.spyOn(Date, 'now')
+  try {
+    await expect(service.pay(key, input)).rejects.toThrow('private detail')
+    expect(write).toHaveBeenCalledTimes(2)
+    const booked = await savedOrder(key)
+    expect(booked.status).toBe('PENDING')
+    expect(warn).toHaveBeenCalledWith(
+      JSON.stringify({
+        event: 'reconcile_attention',
+        reference: booked.reference,
+        reason: 'save',
+      }),
+    )
+    clock.mockReturnValue(Date.now() + 31000)
+    const restarted = new CheckoutService(new Inventory(), provider)
+    const receipt = await restarted.check(key)
+    expect(receipt).toMatchObject({ value: { reference: booked.reference, status: 'REVIEW' } })
+    expect(await restarted.pay(key, input)).toEqual(receipt)
+    expect(provider.charge).toHaveBeenCalledTimes(1)
+    expect(provider.lookup).not.toHaveBeenCalled()
+    expect(await stock()).toBe(0)
+    expect(await record(key, 'delivery')).toBeUndefined()
+  } finally {
+    clock.mockRestore()
+    warn.mockRestore()
+    write.mockRestore()
+  }
+})

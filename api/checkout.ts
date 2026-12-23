@@ -1,7 +1,18 @@
 import { randomUUID } from 'node:crypto'
 import { Checkout, Receipt, Status, posters, total } from '../shared/checkout'
 import { attemptKey, checkoutInput, hash, recovery } from './inputs'
-import { Order, Payments, Store, PaymentReply, StockEffect, Result, success, fail } from './ports'
+import {
+  Order,
+  Payments,
+  Store,
+  PaymentFailure,
+  PaymentReply,
+  StockEffect,
+  Result,
+  Failure,
+  success,
+  fail,
+} from './ports'
 
 function stockEffect(status: Status): StockEffect {
   switch (status) {
@@ -17,11 +28,30 @@ function stockEffect(status: Status): StockEffect {
   }
 }
 
-async function andThen<T, U>(
-  result: Result<T>,
-  step: (value: T) => Result<U> | Promise<Result<U>>,
-): Promise<Result<U>> {
+async function andThen<T, U, E = Failure, F = Failure>(
+  result: Result<T, E>,
+  step: (value: T) => Result<U, F> | Promise<Result<U, F>>,
+): Promise<Result<U, E | F>> {
   return result.ok ? step(result.value) : result
+}
+
+function matchPayment(order: Order, reply: PaymentReply) {
+  return andThen(reply, (payment) => {
+    if (
+      payment.reference !== order.reference ||
+      payment.amount !== order.amount ||
+      payment.currency !== 'COP' ||
+      (order.remote && payment.id !== order.remote)
+    )
+      return fail('mismatch')
+    return success(payment)
+  })
+}
+
+function recover(order: Order, reason: PaymentFailure | 'mismatch'): Status {
+  if (reason === 'mismatch') return 'REVIEW'
+  if (order.remote) return 'PENDING'
+  return reason === 'refused' ? 'ERROR' : 'REVIEW'
 }
 
 const receipt = ({ reference, status, amount, product }: Order) =>
@@ -41,7 +71,10 @@ export class CheckoutService {
       return product ? [{ ...product, name, description: caption }] : []
     })
   }
-  private async reserve(attemptId: string, input: Checkout) {
+  private async reserve(
+    attemptId: string,
+    input: Checkout,
+  ): Promise<Result<{ order: Order; created: boolean }>> {
     const fingerprint = hash(JSON.stringify(input))
     const product = (await this.store.catalog()).find((item) => item.id === input.product)
     const existing = async (otherwise: 'CHANGED' | 'MISSING' | 'SOLD_OUT') => {
@@ -100,32 +133,14 @@ export class CheckoutService {
     })
   }
   private async apply(order: Order, reply: PaymentReply) {
-    let status: Status = 'REVIEW'
-    let remote = order.remote
-    if (!reply.ok) {
-      if (remote) status = 'PENDING'
-      else if (reply.error === 'refused') status = 'ERROR'
-    } else {
-      const payment = reply.value
-      if (
-        payment.reference === order.reference &&
-        payment.amount === order.amount &&
-        payment.currency === 'COP' &&
-        (!remote || payment.id === remote)
-      ) {
-        status = payment.status
-        remote = payment.id
-      }
-    }
+    const checked = await matchPayment(order, reply)
+    const remote = checked.ok ? checked.value.id : order.remote
+    const observed = checked.ok ? checked.value.status : recover(order, checked.error)
     const checks = order.checks + 1
-    if (status === 'PENDING' && checks > 16) status = 'REVIEW'
+    const status = observed === 'PENDING' && checks > 16 ? 'REVIEW' : observed
     const due =
       status === 'PENDING' ? Date.now() + Math.min(60000, 1000 * 2 ** checks) : undefined
-    const result = await this.store.save(
-      order,
-      { ...order, status, remote, due, checks },
-      stockEffect(status),
-    )
+    const result = await this.saveOutcome(order, { ...order, status, remote, due, checks })
     console.info(
       JSON.stringify({
         event: 'payment',
@@ -135,6 +150,24 @@ export class CheckoutService {
       }),
     )
     return result
+  }
+  private async saveOutcome(previous: Order, next: Order) {
+    const save = () => this.store.save(previous, next, stockEffect(next.status))
+    if (previous.remote || next.status === 'REVIEW') return save()
+    try {
+      return await save()
+    } catch {
+      return save().catch((error: unknown) => {
+        console.warn(
+          JSON.stringify({
+            event: 'reconcile_attention',
+            reference: previous.reference,
+            reason: 'save',
+          }),
+        )
+        throw error
+      })
+    }
   }
   async reconcile() {
     const now = Date.now()

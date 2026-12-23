@@ -34,10 +34,8 @@ export interface Store {
   due(now: number): Promise<{ attemptId: string; due: number }[]>
   defer(attemptId: string, due: number): Promise<void>
 }
-export type PaymentReply = Result<
-  Payment,
-  'refused' | 'timeout' | 'transport' | 'contract' | 'unconfirmed'
->
+export type PaymentFailure = 'refused' | 'timeout' | 'transport' | 'contract' | 'unconfirmed'
+export type PaymentReply = Result<Payment, PaymentFailure>
 export interface Payments {
   acceptsToken(token: string): boolean
   charge(order: Order, input: Checkout): Promise<PaymentReply>

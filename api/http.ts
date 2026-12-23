@@ -89,11 +89,11 @@ export async function application(
       },
     }),
   )
-  app.use((_req: unknown, res: import('express').Response, next: () => void) => {
+  app.use((_req: unknown, res: Response, next: () => void) => {
     res.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()')
     next()
   })
-  app.use('/api', (_req: unknown, res: import('express').Response, next: () => void) => {
+  app.use('/api', (_req: unknown, res: Response, next: () => void) => {
     res.set('Cache-Control', 'no-store')
     next()
   })
