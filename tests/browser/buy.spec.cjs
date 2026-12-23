@@ -101,6 +101,12 @@ for (const [scenario, number, outcome] of [
     const stock = page.getByText(/disponibles/)
     const first = await stock.innerText()
     if (scenario === 'approval') {
+      const previews = await page.locator('.selector img').evaluateAll(async (images) => {
+        await Promise.all(images.map((image) => image.decode()))
+        return images.map((image) => image.naturalWidth)
+      })
+      expect(previews).toHaveLength(3)
+      expect(previews.every((width) => width > 0 && width <= 200)).toBe(true)
       await page.getByRole('button', { name: 'Río Cali' }).click()
       await expect(page.getByRole('heading', { name: 'Río Cali' })).toBeVisible()
       await expect(page.locator('figure img')).toHaveAttribute('src', '/rio.webp')

@@ -58,7 +58,7 @@ Resources:
         Format: '{"event":"http","id":"$context.extendedRequestId","time":"$context.requestTimeEpoch","method":"$context.httpMethod","status":"$context.status","ms":"$context.responseLatency"}'
       DefaultRouteSettings:
         ThrottlingRateLimit: 5
-        ThrottlingBurstLimit: 15
+        ThrottlingBurstLimit: 30
   Logs:
     Type: AWS::Logs::LogGroup
     Properties:
