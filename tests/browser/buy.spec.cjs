@@ -165,7 +165,18 @@ for (const [scenario, number, outcome] of [
       /tok_|"card"|"date"|"holder"|"cvc"|424242|411111|555555/,
     )
     for (const box of await page.getByRole('checkbox').all()) await box.check()
-    if (scenario === 'approval') await a11y(page)
+    if (scenario === 'approval') {
+      await fill('date', '1329')
+      await page.getByText('Revisar compra').click()
+      const expiry = page.locator('[name=date]')
+      await expect(expiry).toBeFocused()
+      await expect(expiry).toHaveAccessibleDescription('Revisa la fecha de vencimiento.')
+      await expect(dialog.getByRole('alert')).toBeInViewport()
+      await expect(card).toHaveValue(masked)
+      await fill('date', '1233')
+      await expect(expiry).not.toHaveAttribute('aria-invalid', 'true')
+      await a11y(page)
+    }
     const tokenization = page.waitForRequest((r) => r.url() === origin + '/tokens/cards')
     await page.getByText('Revisar compra').click()
     expect((await tokenization).postDataJSON().number).toBe(number)

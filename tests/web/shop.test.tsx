@@ -120,6 +120,29 @@ it('shows the number during editing, masks it on exit and clears payment details
   expect(screen.queryByText('VISA')).toBeNull()
   expect(fetcher.mock.calls.some(([url]) => url.endsWith('/tokens/cards'))).toBe(false)
 })
+it('preserves the digits on both sides of a masked edit and expires a suspended tab', async () => {
+  await form()
+  jest.useFakeTimers()
+  const card = screen.getByLabelText(/Número de tarjeta/)
+  act(() => card.focus())
+  type('card', '0123-4567 8901 2345')
+  const hidden = jest.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+  try {
+    fireEvent(document, new Event('visibilitychange'))
+    expect(card).toHaveValue('•••• •••• •••• 2345')
+    hidden.mockReturnValue(false)
+    fireEvent.input(card, { target: { value: '•••• 9••• •••• 2345' } })
+    expect(card).toHaveValue('0123 9567 8901 2345')
+    fireEvent(window, new Event('blur'))
+    jest.setSystemTime(Date.now() + 300001)
+    fireEvent(document, new Event('visibilitychange'))
+    expect(card).toHaveValue('')
+    type('card', '4')
+    expect(card).toHaveValue('4')
+  } finally {
+    hidden.mockRestore()
+  }
+})
 it('clears card details before a page can be restored from the back cache', async () => {
   await form()
   fields()
@@ -152,6 +175,10 @@ it('validates, edits and exits a review', async () => {
   type('card', '1234')
   await click('Revisar compra')
   expect(await screen.findByRole('alert')).toHaveTextContent('número')
+  expect(screen.getByLabelText(/Número de tarjeta/)).toHaveFocus()
+  expect(screen.getByLabelText(/Número de tarjeta/)).toHaveAccessibleDescription(
+    'Revisa el número de la tarjeta.',
+  )
   type('card', '5555555555554444')
   const calls = fetcher.mock.calls.length
   await click('Revisar compra')
