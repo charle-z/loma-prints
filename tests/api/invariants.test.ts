@@ -1,6 +1,14 @@
 import * as fc from 'fast-check'
 import { randomUUID } from 'node:crypto'
-import { CheckoutService, Order, Payment, Store, Payments } from '../../api/checkout'
+import {
+  CheckoutService,
+  Order,
+  Payment,
+  Store,
+  Payments,
+  success,
+  fail,
+} from '../../api/checkout'
 
 const seed: Order = {
   reference: 'local',
@@ -22,8 +30,9 @@ const approved: Payment = {
 }
 function fixture(o: Order, answer: Payment | null) {
   const payments: Payments = {
+    acceptsToken: jest.fn(),
     charge: jest.fn(),
-    lookup: jest.fn(async () => answer ?? { failure: 'timeout' as const }),
+    lookup: jest.fn(async () => (answer ? success(answer) : fail('timeout'))),
   }
   const store: Store = {
     catalog: jest.fn(),
@@ -169,10 +178,10 @@ it('keeps the first definitive result through delayed, missing and repeated obse
           }
           payments.lookup = async () =>
             reply === 'timeout'
-              ? { failure: 'timeout' }
+              ? fail('timeout')
               : reply === 'mismatch'
-                ? { ...approved, id: 'different' }
-                : { ...approved, status: reply }
+                ? success({ ...approved, id: 'different' })
+                : success({ ...approved, status: reply })
           const result = await service.refresh(seed.attemptId)
           if (!result || result === 'CLOSED') throw Error('Lost a reserved payment')
           expect(result).toMatchObject({

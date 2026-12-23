@@ -1,7 +1,8 @@
 {
   "info": {
     "name": "Loma · entorno de pruebas",
-    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Compra de prueba. Ejecuta cada petición por separado, en orden. Usa una copia local. No exportes valores de autorización, tokens ni la clave del intento. Los pasos se explican en docs/operacion.md."
   },
   "variable": [
     {
@@ -23,6 +24,14 @@
     {
       "key": "personal",
       "value": ""
+    },
+    {
+      "key": "gateway",
+      "value": ""
+    },
+    {
+      "key": "publicKey",
+      "value": ""
     }
   ],
   "item": [
@@ -30,7 +39,38 @@
       "name": "Disponibilidad",
       "request": {
         "method": "GET",
-        "url": "{{origin}}/api/products"
+        "url": "{{origin}}/api/products",
+        "description": "El catálogo devuelve baseURL y publicKey. Copia esos dos valores públicos en gateway y publicKey. Comprueba que la URL corresponde al sandbox."
+      }
+    },
+    {
+      "name": "Consultar documentos de prueba",
+      "request": {
+        "description": "Lee los dos documentos en data.presigned_acceptance.permalink y data.presigned_personal_data_auth.permalink. Solo si aceptas, copia sus acceptance_token en acceptance y personal, respectivamente.",
+        "method": "GET",
+        "url": "{{gateway}}/merchants/{{publicKey}}"
+      }
+    },
+    {
+      "name": "Tokenizar la tarjeta ficticia en sandbox",
+      "request": {
+        "description": "Solo en el sandbox. Usa el ejemplo ficticio y guarda data.id como token para la siguiente solicitud. Nunca uses una tarjeta real.",
+        "method": "POST",
+        "url": "{{gateway}}/tokens/cards",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{publicKey}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"number\": \"4242424242424242\",\n  \"exp_month\": \"12\",\n  \"exp_year\": \"33\",\n  \"cvc\": \"123\",\n  \"card_holder\": \"Usuario Demo\"\n}"
+        }
       }
     },
     {
@@ -51,8 +91,22 @@
         "body": {
           "mode": "raw",
           "raw": "{\n  \"product\": \"colina\",\n  \"quoted\": 5200000,\n  \"token\": \"{{token}}\",\n  \"acceptance\": \"{{acceptance}}\",\n  \"personal\": \"{{personal}}\",\n  \"installments\": 1,\n  \"customer\": {\n    \"name\": \"Usuario Demo\",\n    \"address\": \"Calle 1\",\n    \"city\": \"Cali\",\n    \"email\": \"demo@example.org\"\n  }\n}"
+        },
+        "description": "Completa token, acceptance y personal con los valores de prueba. Se genera key una vez por compra. No la cambies al repetir o consultar. Para un pedido nuevo, vacía key y usa un token nuevo."
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (!pm.variables.get('key')) {",
+              "  pm.collectionVariables.set('key', pm.variables.replaceIn('{{$guid}}'))",
+              "}"
+            ]
+          }
         }
-      }
+      ]
     },
     {
       "name": "Consultar el mismo intento",

@@ -5,6 +5,7 @@ const { setup } = require('../../dist/api/seed')
 const { Inventory } = require('../../dist/api/store')
 const pending = new Map()
 const provider = {
+  acceptsToken: (token) => token.startsWith('tok_test_'),
   async charge(o, input) {
     const p = {
       id: o.reference,
@@ -15,16 +16,19 @@ const provider = {
     }
     pending.set(p.id, p)
     return {
-      ...p,
-      status: input.token.endsWith('1111')
-        ? 'DECLINED'
-        : input.token === 'tok_test_pending'
-          ? 'PENDING'
-          : 'APPROVED',
+      ok: true,
+      value: {
+        ...p,
+        status: input.token.endsWith('1111')
+          ? 'DECLINED'
+          : input.token === 'tok_test_pending'
+            ? 'PENDING'
+            : 'APPROVED',
+      },
     }
   },
   async lookup(id) {
-    return pending.get(id)
+    return { ok: true, value: pending.get(id) }
   },
 }
 setup()

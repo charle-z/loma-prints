@@ -4,7 +4,11 @@ import { Inventory, db } from '../../api/store'
 import { setup } from '../../api/seed'
 import { Sandbox, credentials } from '../../api/payments'
 import { input, payment, hashed } from './fixtures'
-const provider: jest.Mocked<Payments> = { charge: jest.fn(), lookup: jest.fn() }
+const provider: jest.Mocked<Payments> = {
+  acceptsToken: jest.fn((token: string) => token.startsWith('tok_test_')),
+  charge: jest.fn(),
+  lookup: jest.fn(),
+}
 const dbStore = new Inventory(),
   service = new CheckoutService(dbStore, provider)
 
@@ -73,10 +77,10 @@ it('releases only explicit pre-charge refusals, never a lookup or a duplicate re
     [422, auth, 'unconfirmed'],
   ] as const) {
     send.mockResolvedValueOnce(Response.json(body, { status }))
-    expect(await gateway.charge(order, input)).toEqual({ failure })
+    expect(await gateway.charge(order, input)).toEqual({ ok: false, error: failure })
   }
   send.mockResolvedValueOnce(Response.json(auth, { status: 401 }))
-  expect(await gateway.lookup('remote')).toEqual({ failure: 'unconfirmed' })
+  expect(await gateway.lookup('remote')).toEqual({ ok: false, error: 'unconfirmed' })
 })
 it('signs requests, bounds failures, and never automatically retries a charge', async () => {
   expect(() => credentials({})).toThrow()
@@ -86,6 +90,8 @@ it('signs requests, bounds failures, and never automatically retries a charge', 
     integrity: 'stagtest_integrity_demo',
   }
   const gateway = new Sandbox(keys)
+  expect(gateway.acceptsToken(input.token)).toBe(true)
+  expect(gateway.acceptsToken('tok_prod_example')).toBe(false)
   const o: Order = {
     attemptId: 'k',
     reference: 'r',
@@ -114,8 +120,8 @@ it('signs requests, bounds failures, and never automatically retries a charge', 
   expect(JSON.parse(String(send.mock.calls[0][1]?.body)).signature).toBe(
     hashed('r500COP' + keys.integrity),
   )
-  expect(await gateway.lookup('abc')).toEqual({ failure: 'unconfirmed' })
-  expect(await gateway.charge(o, input)).toEqual({ failure: 'transport' })
+  expect(await gateway.lookup('abc')).toEqual({ ok: false, error: 'unconfirmed' })
+  expect(await gateway.charge(o, input)).toEqual({ ok: false, error: 'transport' })
   expect(send).toHaveBeenCalledTimes(3)
   const transport = Object.assign(new TypeError('offline'), {
     cause: Object.assign(new Error(), { code: 'ECONNRESET' }),
@@ -125,7 +131,7 @@ it('signs requests, bounds failures, and never automatically retries a charge', 
     .mockRejectedValueOnce(conditional('TimeoutError'))
     .mockRejectedValueOnce(transport)
   for (const kind of ['contract', 'timeout', 'transport']) {
-    expect(await gateway.lookup('abc')).toEqual({ failure: kind })
+    expect(await gateway.lookup('abc')).toEqual({ ok: false, error: kind })
     expect(console.warn).toHaveBeenLastCalledWith(expect.stringContaining(kind))
   }
   expect(console.warn).toHaveBeenLastCalledWith(expect.stringContaining('ECONNRESET'))
@@ -205,7 +211,7 @@ it('reconciles the due index by lookup only, preserving a concurrent winner', as
     .mockImplementationOnce(async () => ({ Item: o }))
     .mockImplementationOnce(() => Promise.reject(conflict))
     .mockImplementationOnce(async () => ({ Item: { ...o, status: 'APPROVED' } }))
-  provider.lookup.mockResolvedValueOnce({ failure: 'timeout' })
+  provider.lookup.mockResolvedValueOnce({ ok: false, error: 'timeout' })
   await service.reconcile()
   expect(send).toHaveBeenCalledTimes(4)
   expect(provider.lookup).toHaveBeenCalledWith('p1')

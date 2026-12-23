@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useDispatch } from 'react-redux'
-import { transact } from './client'
+import { transact, ApiError } from './client'
 import { status } from './store'
 
 export function usePaymentStatus(key: string | undefined, known: boolean, onClosed: () => void) {
@@ -22,12 +22,12 @@ export function usePaymentStatus(key: string | undefined, known: boolean, onClos
         if (info.status !== 'PENDING') return
       } catch (error) {
         if (stopped) return
-        if (!known && error instanceof Error && error.message === 'CLOSED') {
+        if (!known && error instanceof ApiError && error.code === 'CLOSED') {
           setChecking(false)
           onClosed()
           return
         }
-        missing = !known && error instanceof Error && error.message === 'MISSING'
+        missing = !known && error instanceof ApiError && error.code === 'MISSING'
       }
       if (++checks < 5) timer = setTimeout(poll, checks * 2000)
       else setChecking(false)

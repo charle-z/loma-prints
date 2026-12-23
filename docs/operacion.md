@@ -22,7 +22,14 @@ Abre [la tienda local](http://127.0.0.1:3137/). La semilla inserta únicamente l
 
 ## Contrato HTTP
 
-La colección usa por defecto el origen local. Define `key` como un UUID v4 nuevo por intento. Conserva la misma clave al consultar. Para comprar desde Postman necesitas `token`, `acceptance` y `personal` válidos del entorno de pruebas. Evita exportar esos valores. Desde la tienda el navegador gestiona este paso.
+La [colección de Postman](Loma.postman_collection.json) tiene seis solicitudes. Usa una copia local, sin sincronizar ni exportar valores privados. Ejecuta las solicitudes de una en una.
+
+1. En `origin` deja la URL local o usa la [tienda publicada](https://2ta1ij7mll.execute-api.us-east-1.amazonaws.com/) sin la barra final. Ejecuta **Disponibilidad**. Comprueba que `baseURL` sea del sandbox y copia ese valor en `gateway`. Copia la llave pública en `publicKey`.
+2. En **Consultar documentos de prueba**, abre los enlaces `permalink` de `data.presigned_acceptance` y `data.presigned_personal_data_auth`. Solo si aceptas, copia el `acceptance_token` de cada objeto en `acceptance` y `personal`, en ese orden.
+3. Ejecuta **Tokenizar la tarjeta ficticia**. Usa el ejemplo incluido para aprobar o la segunda Visa del README para rechazar. Guarda `data.id` en `token`. El número se envía únicamente al sandbox.
+4. Ejecuta **Comprar**. Si `key` está vacía, el script genera un UUID v4. Conserva la clave aunque se corte la conexión.
+5. Consulta el estado del mismo intento. Si sigue pendiente, espera antes de volver a consultar.
+6. Comprueba el cliente y la entrega. Solo debe haber entrega si se aprobó. Para otra compra, vacía `key` y genera un token nuevo.
 
 | Operación                       | Resultado                                                                                                                                                            |
 | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

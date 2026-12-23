@@ -3,7 +3,7 @@ import { useDispatch, useSelector } from 'react-redux'
 import { posters, Product, Checkout, Status, money, total } from '../shared/checkout'
 import { usePaymentStatus } from './usePaymentStatus'
 import { Fields } from './Fields'
-import { catalog, transact } from './client'
+import { catalog, transact, ApiError } from './client'
 import { choose, enter, send, status, StateView, remember, draft } from './store'
 import { Language, Switch, useLocale } from './language'
 const size = '40 × 30 cm'
@@ -53,6 +53,51 @@ function Sheet({
       </div>
       {children}
     </dialog>
+  )
+}
+function Gallery({
+  art,
+  select,
+}: {
+  art: (typeof posters)[number]
+  select: (id: string) => void
+}) {
+  const { t } = useLocale()
+  return (
+    <section className="gallery" aria-label={t('Elige la fotografía')}>
+      <figure>
+        <img
+          className="photo"
+          src={'/' + art.id + '.webp'}
+          alt={t(art.caption)}
+          fetchPriority="high"
+          width="864"
+          height={art.id === 'colina' ? 578 : 648}
+        />
+        <figcaption>
+          {t('Foto de')}{' '}
+          <a href={art.source} rel="noreferrer" target="_blank">
+            {art.author}
+          </a>
+          <a className="license" href={art.terms} rel="noreferrer" target="_blank">
+            {art.license}
+          </a>
+        </figcaption>
+      </figure>
+      <div className="selector">
+        {posters.map((x) => (
+          <button
+            key={x.id}
+            aria-pressed={art.id === x.id}
+            aria-label={x.name}
+            onClick={() => select(x.id)}
+          >
+            <img src={'/' + x.id + '.webp'} alt="" width="80" height="56" />
+            <span>{x.name}</span>
+          </button>
+        ))}
+      </div>
+    </section>
   )
 }
 function Ticket({ p }: { p: Product }) {
@@ -184,9 +229,9 @@ function Shop() {
     try {
       dispatch(status(await transact(id, order)))
     } catch (e) {
-      if (e instanceof Error && e.message === 'INVALID')
+      if (e instanceof ApiError && e.code === 'INVALID')
         home('Revisa los datos de la compra antes de volver a intentar.')
-      else if (e instanceof Error && ['SOLD_OUT', 'CHANGED'].includes(e.message))
+      else if (e instanceof ApiError && ['SOLD_OUT', 'CHANGED'].includes(e.code))
         home('Cambió la disponibilidad o el precio. Revisa el producto antes de continuar.')
       else dispatch(status(undefined))
     }
@@ -199,44 +244,14 @@ function Shop() {
         <Switch />
       </header>
       <main>
-        <section className="gallery" aria-label={t('Elige la fotografía')}>
-          <figure>
-            <img
-              className="photo"
-              src={'/' + art.id + '.webp'}
-              alt={t(art.caption)}
-              fetchPriority="high"
-              width="864"
-              height={art.id === 'colina' ? 578 : 648}
-            />
-            <figcaption>
-              {t('Foto de')}{' '}
-              <a href={art.source} rel="noreferrer" target="_blank">
-                {art.author}
-              </a>
-              <a className="license" href={art.terms} rel="noreferrer" target="_blank">
-                {art.license}
-              </a>
-            </figcaption>
-          </figure>
-          <div className="selector">
-            {posters.map((x) => (
-              <button
-                key={x.id}
-                aria-pressed={art.id === x.id}
-                aria-label={x.name}
-                onClick={() => {
-                  if (data) setError('')
-                  if (preview) setPreview(x.id)
-                  else dispatch(choose(x.id))
-                }}
-              >
-                <img src={'/' + x.id + '.webp'} alt="" width="80" height="56" />
-                <span>{x.name}</span>
-              </button>
-            ))}
-          </div>
-        </section>
+        <Gallery
+          art={art}
+          select={(id) => {
+            if (data) setError('')
+            if (preview) setPreview(id)
+            else dispatch(choose(id))
+          }}
+        />
         <section className="description" aria-labelledby="place">
           <h1 id="place" aria-live="polite">
             {art.name}

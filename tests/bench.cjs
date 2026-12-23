@@ -57,14 +57,18 @@ async function run() {
   await setup()
   let calls = 0
   const payments = {
+    acceptsToken: (token) => token.startsWith('tok_test_'),
     async charge({ reference, amount }, { token }) {
       calls++
       return {
-        id: reference,
-        reference,
-        amount,
-        currency: 'COP',
-        status: token.endsWith('1111') ? 'DECLINED' : 'APPROVED',
+        ok: true,
+        value: {
+          id: reference,
+          reference,
+          amount,
+          currency: 'COP',
+          status: token.endsWith('1111') ? 'DECLINED' : 'APPROVED',
+        },
       }
     },
     async lookup() {

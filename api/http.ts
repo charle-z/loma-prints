@@ -13,7 +13,7 @@ import {
 import { NestFactory } from '@nestjs/core'
 import { json, static as assets } from 'express'
 import helmet from 'helmet'
-import { CheckoutService, Failure } from './checkout'
+import { CheckoutService, Result } from './checkout'
 import type { Response } from 'express'
 const errors = {
   MISSING: 404,
@@ -23,7 +23,7 @@ const errors = {
   CHANGED: 409,
   CLOSED: 409,
 }
-function unwrap<T>(out: { ok: true; value: T } | { ok: false; error: Failure }) {
+function unwrap<T>(out: Result<T>) {
   if (!out.ok) throw new HttpException({ code: out.error }, errors[out.error])
   return out.value
 }

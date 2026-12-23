@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { Checkout } from '../shared/checkout'
-import { Payments, Order, PaymentReply } from './checkout'
+import { Payments, Order, PaymentReply, success, fail } from './checkout'
 export const baseURL = process.env.SANDBOX_URL || 'https://sandbox.invalid/v1'
 if (
   !/^https:\/\/api-sandbox\.co\.uat\.[a-z0-9-]+\.dev\/v1$/.test(baseURL) &&
@@ -54,6 +54,9 @@ async function rejectedBeforeCharge(response: Response) {
 }
 export class Sandbox implements Payments {
   constructor(private keys: ReturnType<typeof credentials>) {}
+  acceptsToken(token: string) {
+    return /^tok_(stagtest|test)_[\w-]{4,150}$/.test(token)
+  }
   charge(o: Order, input: Checkout) {
     const signature = createHash('sha256')
       .update(o.reference + o.amount + 'COP' + this.keys.integrity)
@@ -90,13 +93,13 @@ export class Sandbox implements Payments {
       )
       if (!response.ok) {
         if (body && [401, 422].includes(response.status)) {
-          return { failure: (await rejectedBeforeCharge(response)) ? 'refused' : 'unconfirmed' }
+          return fail((await rejectedBeforeCharge(response)) ? 'refused' : 'unconfirmed')
         }
         await response.body?.cancel()
-        return { failure: 'unconfirmed' }
+        return fail('unconfirmed')
       }
       const { amount_in_cents, ...result } = payment.parse(await response.json()).data
-      return { ...result, amount: amount_in_cents }
+      return success({ ...result, amount: amount_in_cents })
     } catch (error) {
       const kind =
         error instanceof z.ZodError || error instanceof SyntaxError
@@ -120,7 +123,7 @@ export class Sandbox implements Payments {
           ms: Date.now() - start,
         }),
       )
-      return { failure: kind }
+      return fail(kind)
     }
   }
 }

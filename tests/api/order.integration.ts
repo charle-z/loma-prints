@@ -9,7 +9,11 @@ import { application } from '../../api/http'
 import http from 'supertest'
 import type { INestApplication } from '@nestjs/common'
 import { input, payment, hashed } from './fixtures'
-const provider: jest.Mocked<Payments> = { charge: jest.fn(), lookup: jest.fn() }
+const provider: jest.Mocked<Payments> = {
+  acceptsToken: jest.fn((token: string) => token.startsWith('tok_test_')),
+  charge: jest.fn(),
+  lookup: jest.fn(),
+}
 const dbStore = new Inventory(),
   service = new CheckoutService(dbStore, provider)
 const record = async (k: string, sk: string) =>
@@ -180,7 +184,7 @@ it.each([null, { currency: 'USD' }, { amount: 10 }, { reference: 'wrong' }])(
   'holds uncertain or unrelated responses %p',
   async (diff) => {
     provider.charge.mockImplementationOnce(async (o) =>
-      diff ? { ...payment(o), ...diff } : { failure: 'timeout' },
+      diff ? payment(o, 'APPROVED', diff) : { ok: false, error: 'timeout' },
     )
     const k = randomUUID()
     expect(await service.pay(k, input)).toMatchObject({ value: { status: 'REVIEW' } })
@@ -245,7 +249,7 @@ it('recovers after closing the browser and tolerates a duplicate status update',
   await service.check(k)
   expect(provider.lookup).not.toHaveBeenCalled()
   const clock = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 10000)
-  provider.lookup.mockResolvedValueOnce({ failure: 'timeout' })
+  provider.lookup.mockResolvedValueOnce({ ok: false, error: 'timeout' })
   await service.reconcile()
   expect(await dbStore.read(o.attemptId)).toMatchObject({ status: 'PENDING', checks: 2 })
   clock.mockReturnValue(Date.now() + 10000)
@@ -276,7 +280,7 @@ it('expires a lost response to manual review and stops polling', async () => {
       ExpressionAttributeValues: { ':limit': 16, ':now': 1 },
     }),
   )
-  provider.lookup.mockResolvedValue({ failure: 'unconfirmed' })
+  provider.lookup.mockResolvedValue({ ok: false, error: 'unconfirmed' })
   expect(await service.check(k)).toMatchObject({ value: { status: 'REVIEW' } })
 })
 it('conserves every unit after each prefix of a mixed event history', async () => {
@@ -295,7 +299,7 @@ it('conserves every unit after each prefix of a mixed event history', async () =
   for (const state of history) {
     const id = randomUUID()
     provider.charge.mockImplementationOnce(async (o) =>
-      state === 'REVIEW' ? { failure: 'transport' } : payment(o, state),
+      state === 'REVIEW' ? { ok: false, error: 'transport' } : payment(o, state),
     )
     const first = await service.pay(id, input)
     expect(first).toMatchObject({ value: { status: state } })
