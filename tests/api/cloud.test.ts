@@ -14,14 +14,20 @@ it('loads sandbox config once and only allows internal seed and schedule events'
   jest.spyOn(db, 'send').mockImplementation(async () => ({ Items: [] }))
   const get = jest.spyOn(SSMClient.prototype, 'send').mockImplementationOnce(async () => ({}))
   await expect(handler({}, {})).rejects.toThrow('configuration unavailable')
+  const config = JSON.stringify({
+    PAY_PUBLIC: 'pub_stagtest_sample',
+    PAY_PRIVATE: 'prv_stagtest_sample',
+    PAY_INTEGRITY: 'stagtest_integrity_sample',
+  })
+  for (const Parameter of [
+    { Type: 'String', Value: config },
+    { Type: 'SecureString', Value: 'private malformed JSON' },
+  ]) {
+    get.mockImplementationOnce(async () => ({ Parameter }))
+    await expect(handler({}, {})).rejects.toThrow(/^Sandbox configuration unavailable$/)
+  }
   get.mockImplementation(async () => ({
-    Parameter: {
-      Value: JSON.stringify({
-        PAY_PUBLIC: 'pub_stagtest_sample',
-        PAY_PRIVATE: 'prv_stagtest_sample',
-        PAY_INTEGRITY: 'stagtest_integrity_sample',
-      }),
-    },
+    Parameter: { Type: 'SecureString', Value: config },
   }))
   await handler({ task: 'seed' }, {})
   await handler({ task: 'reconcile' }, {})
@@ -44,6 +50,7 @@ it('loads sandbox config once and only allows internal seed and schedule events'
     expect(invalid.statusCode).toBe(400)
     expect(JSON.parse(invalid.body)).toEqual({ code: 'INVALID' })
   }
-  expect(get).toHaveBeenCalledTimes(2)
+  expect(get).toHaveBeenCalledTimes(4)
+  expect(get.mock.calls[3][0].input).toMatchObject({ WithDecryption: true })
   jest.restoreAllMocks()
 }, 20000)

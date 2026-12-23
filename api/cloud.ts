@@ -8,8 +8,13 @@ async function initialize() {
   const { Parameter } = await new SSMClient({}).send(
     new GetParameterCommand({ Name: process.env.PARAMETER, WithDecryption: true }),
   )
-  if (!Parameter?.Value) throw Error('Sandbox configuration unavailable')
-  const keys = credentials(JSON.parse(Parameter.Value))
+  let keys: ReturnType<typeof credentials>
+  try {
+    if (Parameter?.Type !== 'SecureString' || !Parameter.Value) throw Error()
+    keys = credentials(JSON.parse(Parameter.Value))
+  } catch {
+    throw Error('Sandbox configuration unavailable')
+  }
   const service = new CheckoutService(new Inventory(), new Sandbox(keys))
   const app = await application(service, keys.publicKey, 'site')
   const api = serverless({
