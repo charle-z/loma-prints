@@ -44,7 +44,7 @@ type Props = {
 }
 export function Fields({ product, gateway, review, expired }: Props) {
   const { t, en } = useLocale()
-  const [terms, setTerms] = useState<Awaited<ReturnType<typeof policies>>>()
+  const [terms, setTerms] = useState<Awaited<ReturnType<typeof policies>> | null>()
   const [error, show] = useState<string | ReturnType<typeof validate>>('')
   const problem = typeof error === 'string' ? null : error
   const invalid = (name: string) =>
@@ -119,18 +119,19 @@ export function Fields({ product, gateway, review, expired }: Props) {
     }
   }, [])
   useEffect(() => {
+    if (terms !== undefined) return
     let live = true
     policies(gateway)
       .then((t) => {
         if (live) setTerms(t)
       })
       .catch(() => {
-        if (live) show('No cargaron los documentos. Cierra y vuelve a abrir el formulario.')
+        if (live) setTerms(null)
       })
     return () => {
       live = false
     }
-  }, [gateway])
+  }, [gateway, terms])
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (!terms || busy || expired()) return
@@ -348,6 +349,14 @@ export function Fields({ product, gateway, review, expired }: Props) {
             defaultValue={customer.address}
           />
         </label>
+        {terms === null && (
+          <div role="alert">
+            <p>{t('No cargaron los documentos.')}</p>
+            <button type="button" className="edit" onClick={() => setTerms(undefined)}>
+              {t('Volver a cargar los documentos')}
+            </button>
+          </div>
+        )}
         {terms?.map((term, i) => (
           <label className="consent" key={term.permalink + i}>
             <input required type="checkbox" />

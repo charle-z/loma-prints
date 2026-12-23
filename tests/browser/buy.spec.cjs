@@ -219,6 +219,10 @@ for (const [scenario, number, outcome] of [
     }
     if (pending) {
       await expect(page.getByText(/Referencia/)).toBeVisible()
+      await page.keyboard.press('Escape')
+      await page.keyboard.press('Escape')
+      await expect(dialog).toBeVisible()
+      await expect(page.getByText(/Referencia/)).toBeVisible()
       await page.reload()
     }
     await expect(page.getByText(outcome)).toBeVisible({ timeout: 12000 })

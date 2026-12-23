@@ -324,6 +324,13 @@ it('handles a missing policy and retrying unavailable catalog', async () => {
   fetcher.mockRejectedValueOnce(Error('offline'))
   await click(/Pagar con tarjeta/)
   expect(await screen.findByRole('alert')).toHaveTextContent('documentos')
+  type('city', 'Cali')
+  expect(screen.getByRole('button', { name: 'Revisar compra' })).toBeDisabled()
+  await click('Volver a cargar los documentos')
+  expect(await screen.findAllByRole('checkbox')).toHaveLength(2)
+  expect(screen.getByDisplayValue('Cali')).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Revisar compra' })).toBeEnabled()
+  expect(gateway).not.toHaveBeenCalled()
 })
 it('keeps the form after a tokenization error', async () => {
   await form()

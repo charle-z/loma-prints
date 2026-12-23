@@ -18,7 +18,7 @@ Se vende un afiche por pedido. La tienda muestra las unidades disponibles y calc
 
 El número se muestra en grupos de cuatro mientras escribes. Al salir del campo o después de diez segundos sin editar el número solo se ven los últimos cuatro dígitos de un número completo. Si faltan dígitos, se oculta todo el número. El código de seguridad permanece oculto. Tras cinco minutos sin cambios en el formulario se borran los datos de la tarjeta.
 
-La pestaña conserva el afiche elegido. El formulario y el resumen tienen 15 minutos cada uno. Recargar recupera las cuotas y los datos de entrega sin ampliar el plazo. Al vencer el paso, la tienda borra el borrador y vuelve a la selección. Si se recupera el resumen, el botón de pago queda sustituido por **Ingresar tarjeta**. Vuelve a escribir la tarjeta y revisa las autorizaciones antes de confirmar. Después de confirmar se guarda únicamente la selección y la clave aleatoria de recuperación en la pestaña. Si se pierde la respuesta, consultar el estado evita volver a cobrar. Cerrar la pestaña puede perder esa clave. Si la operación requiere revisión manual, se puede consultar el catálogo sin perder la referencia. El botón de compra se sustituye por «Ver estado del pago» mientras ese intento sigue en revisión en la pestaña.
+La pestaña conserva el afiche elegido. El formulario y el resumen tienen 15 minutos cada uno. Recargar recupera las cuotas y los datos de entrega sin ampliar el plazo. Al vencer el paso, la tienda borra el borrador y vuelve a la selección. Si se recupera el resumen, el botón de pago queda sustituido por **Ingresar tarjeta**. Vuelve a escribir la tarjeta y revisa las autorizaciones antes de confirmar. Después de confirmar se guarda únicamente la selección y la clave aleatoria de recuperación en la pestaña. Si se pierde la respuesta, consultar el estado evita volver a cobrar. Cerrar la pestaña puede perder esa clave. Si la operación requiere revisión manual, se puede consultar el catálogo sin perder la referencia. El botón de compra se sustituye por «Ver estado del pago» mientras ese intento sigue en revisión en la pestaña. Si fallan los documentos de aceptación, puedes volver a cargarlos sin cerrar el formulario. Al cerrarlo expresamente se descarta el borrador.
 
 ## Fotografías de Cali
 
@@ -58,7 +58,7 @@ Jest mide por separado el backend y el frontend, incluido el código compartido 
 | Área     | Casos | Sentencias |   Ramas | Funciones |  Líneas |
 | -------- | ----: | ---------: | ------: | --------: | ------: |
 | API      |    34 |    90,93 % | 83,69 % |   91,04 % | 92,06 % |
-| Interfaz |    34 |    95,06 % | 91,48 % |   96,00 % | 96,59 % |
+| Interfaz |    34 |    94,05 % | 90,03 % |   95,09 % | 95,86 % |
 
 Los 18 casos de `pnpm run test:integration` verifican el contrato HTTP y las escrituras en DynamoDB Local. Cubren, entre otros, dos compradores que disputan el último afiche, una clave repetida, la entrega tras aprobación y la devolución del inventario tras rechazo. Fuerzan una segunda confirmación mientras la primera espera a la pasarela y comprueban que una respuesta tardía no revierta una aprobación. También simulan una caída antes de solicitar el cobro y la pérdida de la respuesta del almacén antes y después de guardar una aprobación. Se ejecutan después de medir cobertura y sus líneas no suman en la tabla.
 
