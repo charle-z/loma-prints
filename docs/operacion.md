@@ -38,7 +38,7 @@ La [colección de Postman](Loma.postman_collection.json) tiene seis solicitudes.
 | `POST /api/transactions/status` | 200 con el estado. Puede conciliar una operación pendiente si ya venció la espera                                                                                    |
 | `GET /api/fulfillment`          | 200 con `customerRecorded` y `delivery`. La entrega solo se asigna después de aprobar y se ocultan los datos de contacto. Devuelve 404 si no hay registros vigentes. |
 
-Los dos POST y la consulta de entrega requieren `Idempotency-Key`. Repetir la misma solicitud conserva el comprobante, incluso si el precio cambió después. La consulta admite un cuerpo vacío `{}`. La API devuelve 400 ante datos inválidos, 404 si no encuentra el recurso y 409 por precio desactualizado, inventario agotado o reutilización de la clave con datos distintos. La consulta devuelve un comprobante sin datos de contacto. La ruta de compra admite un token y rechaza campos adicionales de tarjeta.
+Los dos POST y la consulta de entrega requieren `Idempotency-Key`. Repetir la misma solicitud conserva el comprobante, incluso si el precio cambió después. La consulta admite un cuerpo vacío `{}`. Si recibes 400 con `INVALID_KEY`, revisa que `Idempotency-Key` sea un UUID v4. Con `INVALID`, revisa el cuerpo de la solicitud. Un 404 indica que falta el recurso y un 409 señala un conflicto de precio, inventario o clave. La consulta devuelve un comprobante sin datos de contacto. La ruta de compra admite un token y rechaza campos adicionales de tarjeta.
 
 ### Qué pasa con la reserva
 
