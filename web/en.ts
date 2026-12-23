@@ -52,7 +52,8 @@ export const english = {
   reserved: 'Your print is reserved. This is a simulated delivery.',
   released: 'We released your reservation. Check the shop for current availability.',
   viewStatus: 'View payment status',
-  statusUnavailable: 'We couldn’t refresh your payment status. Check again before paying.',
+  statusUnavailable:
+    'We couldn’t refresh your payment status. Please check back later. Don’t pay again.',
   checking: 'Checking…',
   checkStatus: 'Check status',
   back: 'Back to the shop',

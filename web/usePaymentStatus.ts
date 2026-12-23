@@ -6,6 +6,7 @@ import { status } from './store'
 export function usePaymentStatus(key: string | undefined, known: boolean, onClosed: () => void) {
   const dispatch = useDispatch()
   const [checking, setChecking] = useState(false)
+  const [unavailable, setUnavailable] = useState(false)
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     if (!key) return
@@ -15,6 +16,7 @@ export function usePaymentStatus(key: string | undefined, known: boolean, onClos
     let checks = 0
     async function poll() {
       setChecking(true)
+      let failed = false
       try {
         const info = await transact(attemptKey, missing ? { closeIfMissing: true } : {})
         if (stopped) return
@@ -28,9 +30,13 @@ export function usePaymentStatus(key: string | undefined, known: boolean, onClos
           return
         }
         missing = !known && error instanceof ApiError && error.code === 'MISSING'
+        failed = !missing
       }
       if (++checks < 5) timer = setTimeout(poll, checks * 2000)
-      else setChecking(false)
+      else {
+        setUnavailable(failed)
+        setChecking(false)
+      }
     }
     let timer = setTimeout(poll, known ? 2200 : 0)
     return () => {
@@ -39,8 +45,9 @@ export function usePaymentStatus(key: string | undefined, known: boolean, onClos
     }
   }, [key, known, onClosed, dispatch, attempt])
   function retry() {
+    setUnavailable(false)
     setChecking(true)
     setAttempt((n) => n + 1)
   }
-  return { checking, retry }
+  return { checking, unavailable, retry }
 }

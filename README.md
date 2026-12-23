@@ -9,7 +9,7 @@ Elige una fotografía de Cali y compra un afiche de prueba. Cada pedido cuesta *
 1. Elige un afiche, fíjate en las unidades disponibles y pulsa **Pagar con tarjeta de crédito**.
 2. Usa datos ficticios, una fecha futura y tres dígitos de seguridad. Elige una de estas tarjetas.
 3. Revisa los documentos del formulario y pulsa **Revisar compra**. Confirma el total y la dirección antes de pagar.
-4. Consulta el resultado y vuelve a la tienda. Comprueba el inventario del afiche que elegiste.
+4. Si la pasarela tarda, pulsa **Consultar estado**. Conserva la referencia y evita repetir el pago. Cuando veas el resultado, vuelve a la tienda y comprueba el inventario del afiche.
 
 | Tarjeta de prueba     | Resultado esperado                                            |
 | --------------------- | ------------------------------------------------------------- |
@@ -38,10 +38,10 @@ Las pruebas usan una base en memoria y simulan la pasarela. No requieren credenc
 
 | Área     | Casos | Sentencias |   Ramas | Funciones |  Líneas |
 | -------- | ----: | ---------: | ------: | --------: | ------: |
-| API      |    42 |    91,03 % | 83,50 % |   91,01 % | 92,26 % |
-| Interfaz |    45 |    95,04 % | 92,13 % |   95,45 % | 96,72 % |
+| API      |    44 |    91,03 % | 83,66 % |   91,01 % | 92,26 % |
+| Interfaz |    46 |    95,09 % | 92,21 % |   95,45 % | 96,75 % |
 
-Pasaron 87 pruebas unitarias, 31 de integración y 21 de navegador en Chromium, Firefox y WebKit. El benchmark también comprueba que cuatro envíos con la misma clave generen un solo cobro y que, si cuatro compradores piden la última unidad, solo uno la obtenga.
+Pasaron 90 pruebas unitarias, 31 de integración y 21 de navegador en Chromium, Firefox y WebKit. El benchmark también comprueba que cuatro envíos con la misma clave generen un solo cobro y que, si cuatro compradores piden la última unidad, solo uno la obtenga.
 
 Si falla el primer guardado de una respuesta confirmada, se reintenta solo la escritura, incluso si la pasarela rechazó la solicitud antes de cobrar. DynamoDB comprueba el estado y la versión para evitar una segunda entrega o una doble devolución de inventario. Si el guardado vuelve a fallar, queda una alerta con la referencia.
 
