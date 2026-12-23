@@ -27,7 +27,9 @@ async function run() {
   const db = spawn(
     home ? path.join(home, 'bin', 'java') : 'java',
     [
-      '-Xmx256m',
+      '-Xms16m',
+      '-Xmx128m',
+      '-XX:TieredStopAtLevel=1',
       '-Djava.library.path=' + path.join(jar, 'DynamoDBLocal_lib'),
       '-jar',
       path.join(jar, 'DynamoDBLocal.jar'),
