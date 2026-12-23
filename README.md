@@ -16,7 +16,7 @@ Elige una fotografía de Cali y compra un afiche de prueba. Cada pedido cuesta *
 | `4242 4242 4242 4242` | Pago aprobado. Se asigna la entrega y queda una unidad menos. |
 | `4111 1111 1111 1111` | Pago rechazado. La unidad vuelve a estar disponible.          |
 
-El formulario reconoce Visa, Mastercard, Amex y Diners Club. Solo envía las dos Visa de la tabla a la pasarela de pruebas.
+El formulario reconoce Visa, Mastercard, Amex y Diners Club. Solo envía las dos Visa de la tabla a la pasarela de pruebas. Al abrir el formulario se cargan los documentos y la llave de cifrado. El navegador cifra la tarjeta y la envía directamente al proveedor. La tienda recibe el token al confirmar el pedido.
 
 Si recargas el resumen, se conservan los datos de envío y las cuotas durante 15 minutos. La tarjeta y las autorizaciones se piden de nuevo. **Si ya confirmaste el pago, consulta su estado antes de volver a intentarlo.**
 
@@ -38,10 +38,10 @@ Las pruebas usan una base en memoria y simulan la pasarela. No requieren credenc
 
 | Área     | Casos | Sentencias |   Ramas | Funciones |  Líneas |
 | -------- | ----: | ---------: | ------: | --------: | ------: |
-| API      |    37 |    91,82 % | 86,34 % |   91,46 % | 92,45 % |
-| Interfaz |    38 |    94,75 % | 90,88 % |   95,34 % | 96,31 % |
+| API      |    38 |    91,47 % | 86,86 % |   90,58 % | 91,95 % |
+| Interfaz |    39 |    94,81 % | 90,93 % |   95,41 % | 96,37 % |
 
-Pasaron 75 pruebas unitarias, 22 de integración y 21 de navegador en Chromium, Firefox y WebKit. El benchmark también comprueba que cuatro envíos con la misma clave generen un solo cobro y que, si cuatro compradores piden la última unidad, solo uno la obtenga.
+Pasaron 77 pruebas unitarias, 23 de integración y 21 de navegador en Chromium, Firefox y WebKit. El benchmark también comprueba que cuatro envíos con la misma clave generen un solo cobro y que, si cuatro compradores piden la última unidad, solo uno la obtenga.
 
 Si falla el primer guardado de una respuesta confirmada, se reintenta solo la escritura, incluso si la pasarela rechazó la solicitud antes de cobrar. DynamoDB comprueba el estado y la versión para evitar una segunda entrega o una doble devolución de inventario. Si el guardado vuelve a fallar, queda una alerta con la referencia.
 
@@ -54,11 +54,12 @@ La interfaz usa React y Redux Toolkit. El controlador de NestJS delega la compra
 | Operación                       | Función                                                     |
 | ------------------------------- | ----------------------------------------------------------- |
 | `GET /api/products`             | Obtiene los afiches, precios y existencias.                 |
+| `GET /api/tokenization-key`     | Devuelve la llave pública para cifrar la tarjeta de prueba. |
 | `POST /api/transactions`        | Recibe el token de la tarjeta y registra el intento.        |
 | `POST /api/transactions/status` | Consulta el estado sin repetir el cobro.                    |
 | `GET /api/fulfillment`          | Confirma el registro del cliente y si se asignó la entrega. |
 
-Para comprar en Postman sigue los [seis pasos del sandbox](docs/operacion.md#contrato-http). Los dos pasos intermedios obtienen los documentos y el token de prueba. Postman genera la `Idempotency-Key` si está vacía. Usa la misma clave al repetir una solicitud y al consultar el estado o la entrega.
+Para comprar en Postman sigue los [seis pasos del sandbox](docs/operacion.md#contrato-http). El [generador de ejemplo](scripts/demo-card.mjs) prepara el mensaje cifrado con una de las dos tarjetas ficticias. Postman genera la `Idempotency-Key` si está vacía. Usa la misma clave al repetir una solicitud y al consultar el estado o la entrega.
 
 ### Modelo de datos en DynamoDB
 

@@ -4,7 +4,7 @@ import { CheckoutService } from '../../api/checkout'
 import type { Order, Payments } from '../../api/ports'
 import { Inventory, db } from '../../api/store'
 import { setup } from '../../api/seed'
-import { Sandbox, credentials } from '../../api/payments'
+import { Sandbox, credentials, tokenizationKey } from '../../api/payments'
 import { input, payment, hashed } from './fixtures'
 const provider: jest.Mocked<Payments> = {
   acceptsToken: jest.fn((token: string) => token.startsWith('tok_test_')),
@@ -31,6 +31,24 @@ beforeEach(() => {
   mockDb()
 })
 afterEach(() => jest.restoreAllMocks())
+it('distinguishes key service failures without logging supplied data', async () => {
+  const pem = '-----BEGIN PUBLIC KEY----- YWJj -----END PUBLIC KEY-----'
+  const request = jest
+    .spyOn(global, 'fetch')
+    .mockResolvedValueOnce(Response.json({ data: { publicKey: pem } }))
+    .mockRejectedValueOnce(new DOMException('private-marker', 'TimeoutError'))
+    .mockResolvedValueOnce(new Response('private-marker', { status: 503 }))
+    .mockResolvedValueOnce(Response.json({ data: { publicKey: 'private-marker' } }))
+  expect((await tokenizationKey('private-marker')).pem).toBe(pem.replaceAll(' YWJj ', '\nYWJj\n'))
+  for (const kind of ['timeout', 'http', 'contract']) {
+    await expect(tokenizationKey('private-marker')).rejects.toThrow('Key unavailable')
+    expect(console.warn).toHaveBeenLastCalledWith(
+      expect.stringContaining('"kind":"' + kind + '"'),
+    )
+  }
+  expect(request).toHaveBeenCalledTimes(4)
+  expect(JSON.stringify(jest.mocked(console.warn).mock.calls)).not.toContain('private-marker')
+})
 it('rejects card numbers in customer data before any reservation', async () => {
   const outcome = await service.pay(randomUUID(), {
     ...input,

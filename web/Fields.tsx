@@ -2,7 +2,7 @@ import type { Message } from './es'
 import { useState, useEffect, useCallback, FormEvent } from 'react'
 import { useSelector } from 'react-redux'
 import { Checkout, Product, total, money } from '../shared/checkout'
-import { type Gateway, policies, tokenize, validate } from './client'
+import { type Gateway, preparePayment, tokenize, validate } from './client'
 import { draft, remember, StateView } from './store'
 import { useLocale } from './language'
 import { useCardInput } from './useCardInput'
@@ -23,7 +23,7 @@ type Props = {
 }
 export function Fields({ product, gateway, review, expired }: Props) {
   const { t, en } = useLocale()
-  const [terms, setTerms] = useState<Awaited<ReturnType<typeof policies>> | null>()
+  const [payment, setPayment] = useState<Awaited<ReturnType<typeof preparePayment>> | null>()
   const [error, show] = useState<Message | ReturnType<typeof validate>>('')
   const problem = typeof error === 'string' ? null : error
   const invalid = (name: string) =>
@@ -47,22 +47,22 @@ export function Fields({ product, gateway, review, expired }: Props) {
   const [customer] = useState(draft)
   const state = useSelector((s: StateView) => s.purchase)
   useEffect(() => {
-    if (terms !== undefined) return
+    if (payment !== undefined) return
     let live = true
-    policies(gateway)
+    preparePayment(gateway)
       .then((t) => {
-        if (live) setTerms(t)
+        if (live) setPayment(t)
       })
       .catch(() => {
-        if (live) setTerms(null)
+        if (live) setPayment(null)
       })
     return () => {
       live = false
     }
-  }, [gateway, terms])
+  }, [gateway, payment])
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    if (!terms || missing || busy || expired()) return
+    if (!payment || missing || busy || expired()) return
     const f = e.currentTarget
     const data = readCheckout(f, cardNumber(f))
     if (data.issue) {
@@ -74,7 +74,7 @@ export function Fields({ product, gateway, review, expired }: Props) {
     setBusy(true)
     show('')
     try {
-      const request = tokenize(gateway, card)
+      const request = tokenize(gateway, card, payment.key)
       clearCard(f)
       setMissing('missingCard')
       const token = await request
@@ -86,8 +86,8 @@ export function Fields({ product, gateway, review, expired }: Props) {
         quoted: total(product),
         token,
         installments,
-        acceptance: terms[0].acceptance_token,
-        personal: terms[1].acceptance_token,
+        acceptance: payment.terms[0].acceptance_token,
+        personal: payment.terms[1].acceptance_token,
       })
     } catch (e) {
       const disconnected =
@@ -261,15 +261,15 @@ export function Fields({ product, gateway, review, expired }: Props) {
           />
         </label>
         {feedback('address')}
-        {terms === null && (
+        {payment === null && (
           <div role="alert">
             <p>{t('termsFailed')}</p>
-            <button type="button" className="edit" onClick={() => setTerms(undefined)}>
+            <button type="button" className="edit" onClick={() => setPayment(undefined)}>
               {t('loadTerms')}
             </button>
           </div>
         )}
-        {terms?.map((term, i) => (
+        {payment?.terms.map((term, i) => (
           <label className="consent" key={term.permalink + i}>
             <input required type="checkbox" />
             <span>
@@ -295,7 +295,7 @@ export function Fields({ product, gateway, review, expired }: Props) {
       <div className="next">
         <div>
           <strong>{money(total(product), en)} COP</strong>
-          {missing && terms && !busy && (
+          {missing && payment && !busy && (
             <button
               type="button"
               className="missing"
@@ -305,7 +305,7 @@ export function Fields({ product, gateway, review, expired }: Props) {
             </button>
           )}
         </div>
-        <button className="cta" disabled={!terms || busy || !!missing}>
+        <button className="cta" disabled={!payment || busy || !!missing}>
           {t(busy ? 'checkingCard' : 'review')}
         </button>
       </div>

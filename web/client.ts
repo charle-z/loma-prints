@@ -1,3 +1,4 @@
+import { CompactEncrypt, importSPKI } from 'jose'
 import type { Message } from './es'
 import {
   path,
@@ -63,13 +64,25 @@ export type Card = {
   cvc: string
   card_holder: string
 }
-export async function tokenize({ publicKey, baseURL }: Gateway, card: Card) {
+const algorithm = 'RSA-OAEP-256'
+export async function preparePayment(gateway: Gateway) {
+  const [terms, key] = await Promise.all([
+    policies(gateway),
+    json<{ pem: string }>('/api/tokenization-key').then(({ pem }) => importSPKI(pem, algorithm)),
+  ])
+  return { terms, key }
+}
+export async function tokenize({ publicKey, baseURL }: Gateway, card: Card, key: CryptoKey) {
+  const payload = await new CompactEncrypt(new TextEncoder().encode(JSON.stringify(card)))
+    .setProtectedHeader({ alg: algorithm, enc: 'A256GCM' })
+    .encrypt(key)
   const result = await json<{ data: { id: string } }>(baseURL + '/tokens/cards', {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + publicKey, 'Content-Type': 'application/json' },
-    body: JSON.stringify(card),
+    body: JSON.stringify({ payload }),
   })
-  if (!result.data.id) throw Error('TOKEN')
+  if (typeof result.data?.id !== 'string' || !result.data.id.startsWith('tok_'))
+    throw Error('TOKEN')
   return result.data.id
 }
 export function brand(n: string) {

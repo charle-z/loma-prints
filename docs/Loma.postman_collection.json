@@ -14,6 +14,10 @@
       "value": ""
     },
     {
+      "key": "payload",
+      "value": ""
+    },
+    {
       "key": "token",
       "value": ""
     },
@@ -54,7 +58,7 @@
     {
       "name": "Tokenizar la tarjeta ficticia en sandbox",
       "request": {
-        "description": "Solo en el sandbox. Usa el ejemplo ficticio y guarda data.id como token para la siguiente solicitud. Nunca uses una tarjeta real.",
+        "description": "Genera el JWE con node scripts/demo-card.mjs approve o decline. Añade aws al final si usas la tienda publicada. Pon el resultado en payload y guarda data.id como token.",
         "method": "POST",
         "url": "{{gateway}}/tokens/cards",
         "header": [
@@ -69,7 +73,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"number\": \"4242424242424242\",\n  \"exp_month\": \"12\",\n  \"exp_year\": \"33\",\n  \"cvc\": \"123\",\n  \"card_holder\": \"Usuario Demo\"\n}"
+          "raw": "{\n  \"payload\": \"{{payload}}\"\n}"
         }
       }
     },

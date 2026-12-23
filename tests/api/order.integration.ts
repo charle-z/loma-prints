@@ -52,6 +52,31 @@ afterAll(async () => {
   db.destroy()
   jest.restoreAllMocks()
 })
+it('serves only the public encryption key from the configured sandbox', async () => {
+  const api = http(app.getHttpServer())
+  const fetchKey = jest.spyOn(globalThis, 'fetch')
+  try {
+    const pem = '-----BEGIN PUBLIC KEY-----\nYWJj\n-----END PUBLIC KEY-----'
+    const spaced = pem.replaceAll('\n', ' ')
+    fetchKey.mockResolvedValueOnce(
+      Response.json({ data: { publicKey: spaced, extra: 'ignored' } }),
+    )
+    const res = await api.get('/api/tokenization-key').expect(200, { pem })
+    expect(res.headers['cache-control']).toBe('no-store')
+    expect(fetchKey).toHaveBeenCalledWith(
+      'https://sandbox.invalid/v1/tokens/keys/tokenization',
+      expect.objectContaining({ headers: { Authorization: 'Bearer public' }, redirect: 'error' }),
+    )
+    fetchKey
+      .mockResolvedValueOnce(Response.json({ data: { publicKey: 'invalid' } }))
+      .mockResolvedValueOnce(new Response('unavailable', { status: 503 }))
+    for (let i = 0; i < 2; i++)
+      await api.get('/api/tokenization-key').expect(502, { code: 'KEY_UNAVAILABLE' })
+    expect(provider.charge).not.toHaveBeenCalled()
+  } finally {
+    fetchKey.mockRestore()
+  }
+})
 it('exposes the catalog without secrets and checks invalid requests', async () => {
   const api = http(app.getHttpServer())
   const res = await api.get('/api/products').expect(200)

@@ -54,8 +54,8 @@ export const english = {
   checking: 'Checking…',
   checkStatus: 'Check status',
   back: 'Back to the shop',
-  termsFailed: 'We couldn’t load the terms.',
-  loadTerms: 'Retry loading the terms',
+  termsFailed: 'We couldn’t prepare your payment.',
+  loadTerms: 'Try again',
   invalidRecipient: 'Check the name. Enter at least two characters.',
   invalidCity: 'Check the city. Enter at least two characters.',
   invalidAddress:

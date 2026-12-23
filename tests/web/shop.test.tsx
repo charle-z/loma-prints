@@ -5,6 +5,20 @@ import { Provider } from 'react-redux'
 import App from '../../web/App'
 import { makeStore, draft, remember } from '../../web/store'
 import { brand, validate, tokenize, policies } from '../../web/client'
+import { TextEncoder } from 'node:util'
+import { importSPKI } from 'jose'
+Object.assign(globalThis, { TextEncoder })
+jest.mock('jose', () => ({
+  importSPKI: jest.fn(async () => ({})),
+  CompactEncrypt: class {
+    setProtectedHeader() {
+      return this
+    }
+    async encrypt() {
+      return 'fixture'
+    }
+  },
+}))
 const products = posters.map(({ id }) => ({
   id,
   price: 4200000,
@@ -24,6 +38,7 @@ const reply = (payload: unknown, status = 200) => ({
 })
 const fetcher = jest.fn(async (url: string) => {
   if (url.endsWith('/products')) return reply({ products, ...config })
+  if (url.endsWith('/tokenization-key')) return reply({ pem: 'fixture' })
   if (url.includes('merchants')) return reply({ data })
   if (url.endsWith('cards')) return reply({ data: { id: 'tok_test_123456' } })
   return gateway()
@@ -347,10 +362,10 @@ it('handles a missing policy and retrying unavailable catalog', async () => {
   await screen.findByText('1 disponible')
   fetcher.mockRejectedValueOnce(Error('offline'))
   await click(/Pagar con tarjeta/)
-  expect(await screen.findByRole('alert')).toHaveTextContent('documentos')
+  expect(await screen.findByRole('alert')).toHaveTextContent('preparar el pago')
   type('city', 'Cali')
   expect(screen.getByRole('button', { name: 'Revisar compra' })).toBeDisabled()
-  await click('Volver a cargar los documentos')
+  await click('Volver a intentar')
   expect(await screen.findAllByRole('checkbox')).toHaveLength(2)
   expect(screen.getByDisplayValue('Cali')).toBeVisible()
   const review = screen.getByRole('button', { name: 'Revisar compra' })
@@ -435,9 +450,21 @@ it('handles corrupt storage and expired information', () => {
   expect(draft()).toEqual({})
   expect(makeStore().getState().purchase.step).toBe('shop')
 })
+it('blocks card submission when the key cannot be imported', async () => {
+  jest.mocked(importSPKI).mockRejectedValueOnce(Error('Invalid key'))
+  open()
+  await click(/Pagar con tarjeta/)
+  expect(await screen.findByRole('alert')).toHaveTextContent('preparar el pago')
+  expect(screen.getByRole('button', { name: 'Revisar compra' })).toBeDisabled()
+  expect(fetcher.mock.calls.some(([url]) => url.endsWith('/tokens/cards'))).toBe(false)
+  await click('Volver a intentar')
+  expect(await screen.findAllByRole('checkbox')).toHaveLength(2)
+})
 it('rejects broken token or policy contracts', async () => {
   fetcher.mockResolvedValueOnce(reply({ data: {} }))
-  await expect(tokenize(config, sample)).rejects.toThrow()
+  await expect(
+    tokenize(config, sample, await importSPKI('fixture', 'RSA-OAEP-256')),
+  ).rejects.toThrow('TOKEN')
   fetcher.mockResolvedValueOnce(reply({ data: { ...data, presigned_acceptance: {} } }))
   await expect(policies(config)).rejects.toThrow()
 })

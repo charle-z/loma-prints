@@ -49,8 +49,8 @@ export const spanish = {
   checking: 'Consultando…',
   checkStatus: 'Consultar estado',
   back: 'Volver a la tienda',
-  termsFailed: 'No cargaron los documentos.',
-  loadTerms: 'Volver a cargar los documentos',
+  termsFailed: 'No pudimos preparar el pago.',
+  loadTerms: 'Volver a intentar',
   invalidRecipient: 'Revisa el nombre. Escribe al menos dos caracteres.',
   invalidCity: 'Revisa la ciudad. Escribe al menos dos caracteres.',
   invalidAddress:

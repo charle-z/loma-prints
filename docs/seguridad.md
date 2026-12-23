@@ -1,6 +1,10 @@
 # Pago de prueba y límites de seguridad
 
-La tienda solo admite las tarjetas ficticias que aparecen en la ayuda. No se deben introducir datos reales de personas ni tarjetas. El objetivo es que el servidor del comercio no reciba el número de tarjeta ni el código de seguridad en el flujo normal.
+Usa únicamente las dos tarjetas ficticias de la ayuda y datos de contacto inventados. Al pulsar **Revisar compra**, el navegador envía los campos de la tarjeta por HTTPS directamente al proveedor. A cambio recibe un token. Solo cuando confirmas la compra envía ese token a la tienda junto con los datos del pedido.
+
+El navegador cifra los campos de la tarjeta con JSON Web Encryption (JWE) antes de enviarlos por HTTPS. La [implementación](../web/client.ts) usa `jose` con `RSA-OAEP-256` y `A256GCM`. El tokenizador recibe un único campo, `payload`. Si la llave falta o no se puede importar, el comprador puede reintentar la preparación del pago. Nunca se reenvían los campos sin cifrar.
+
+La llave pública del comercio identifica la cuenta de prueba. La llave pública de cifrado se obtiene al abrir el formulario y solo se usa para proteger el mensaje. El código de la página todavía puede leer lo que se escribe en los controles. Por eso sigue siendo importante verificar qué scripts se ejecutan.
 
 ## Qué pasa con cada dato
 

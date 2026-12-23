@@ -1,5 +1,7 @@
 const { test, expect } = require('@playwright/test')
 const { AxeBuilder } = require('@axe-core/playwright')
+const { generateKeyPair, exportSPKI, compactDecrypt } = require('jose')
+const keys = generateKeyPair('RSA-OAEP-256')
 const origin = 'https://sandbox.invalid/v1'
 const policy = {
   acceptance_token: 'acceptance-demo-fixture',
@@ -19,15 +21,26 @@ const a11y = async (page) => {
     .analyze()
   expect(report.violations.map((v) => [v.id, v.nodes[0]?.target])).toEqual([])
 }
+async function mockTokenization(page, number, pending = false) {
+  await page.route(origin + '/tokens/cards', async (route) => {
+    const body = route.request().postDataJSON()
+    expect(Object.keys(body)).toEqual(['payload'])
+    const { plaintext } = await compactDecrypt(body.payload, (await keys).privateKey, {
+      keyManagementAlgorithms: ['RSA-OAEP-256'],
+      contentEncryptionAlgorithms: ['A256GCM'],
+    })
+    const card = JSON.parse(new TextDecoder().decode(plaintext))
+    expect(card).toMatchObject({ number, cvc: '123', exp_month: '12', exp_year: '33' })
+    const id = pending ? 'tok_test_pending' : 'tok_test_' + card.number.slice(-4)
+    await route.fulfill({ json: { data: { id } } })
+  })
+}
 test.beforeEach(async ({ page }) => {
+  const pem = await exportSPKI((await keys).publicKey)
+  await page.route('**/api/tokenization-key', (route) => route.fulfill({ json: { pem } }))
   await page.route(origin + '/merchants/demo', (route) =>
     route.fulfill({
       json: { data: { presigned_acceptance: policy, presigned_personal_data_auth: policy } },
-    }),
-  )
-  await page.route(origin + '/tokens/cards', (route) =>
-    route.fulfill({
-      json: { data: { id: 'tok_test_' + route.request().postDataJSON().number.slice(-4) } },
     }),
   )
   await page.goto('/')
@@ -108,11 +121,7 @@ for (const [scenario, number, outcome] of [
     const pending = scenario === 'pending then reload'
     const lost = scenario === 'lost before reservation'
     if (lost) await page.route('**/api/transactions', (route) => route.abort())
-    if (pending) {
-      await page.route(origin + '/tokens/cards', (route) =>
-        route.fulfill({ json: { data: { id: 'tok_test_pending' } } }),
-      )
-    }
+    await mockTokenization(page, number, pending)
     const stock = page.getByText(/disponibles/)
     const first = await stock.innerText()
     if (scenario === 'approval') {
@@ -231,9 +240,7 @@ for (const [scenario, number, outcome] of [
       await expect(expiry).not.toHaveAttribute('aria-invalid', 'true')
       await a11y(page)
     }
-    const tokenization = page.waitForRequest((r) => r.url() === origin + '/tokens/cards')
     await page.getByText('Revisar compra').click()
-    expect((await tokenization).postDataJSON().number).toBe(number)
     await expect(page.getByText('Revisa tu compra')).toBeVisible()
     await expect(dialog).toContainText('40 × 30 cm')
     if (scenario === 'decline') {
@@ -300,6 +307,7 @@ test('English checkout keeps the selected print and delivery across a language c
   page,
   browserName,
 }) => {
+  await mockTokenization(page, '4111111111111111')
   await page.getByRole('button', { name: 'Farallones' }).click()
   await page.getByRole('button', { name: 'English' }).click()
   await expect(page.locator('html')).toHaveAttribute('lang', 'en')
