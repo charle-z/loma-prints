@@ -155,10 +155,15 @@ for (const [scenario, number, outcome] of [
     await fill('date', '1233')
     if (scenario === 'approval') {
       const date = page.locator('[name=date]')
-      await date.evaluate((el) => el.setSelectionRange(2, 2))
-      await date.press('Backspace')
-      await date.press('1')
-      await expect(date).toHaveValue('11/33')
+      for (const cursor of [2, 3]) {
+        await date.fill('12/33')
+        await date.evaluate((el, pos) => el.setSelectionRange(pos, pos), cursor)
+        if (cursor === 3) await date.press('Backspace')
+        await date.press('Backspace')
+        await date.press('1')
+        await date.blur()
+        await expect(date).toHaveValue('11/33')
+      }
     }
     await fill('cvc', '123')
     await expect(dialog.getByText('VISA', { exact: true })).toBeVisible()
