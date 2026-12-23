@@ -49,6 +49,17 @@ it('distinguishes key service failures without logging supplied data', async () 
   expect(request).toHaveBeenCalledTimes(4)
   expect(JSON.stringify(jest.mocked(console.warn).mock.calls)).not.toContain('private-marker')
 })
+it('keeps a body timeout distinct from an invalid key after HTTP 200', async () => {
+  const response = new Response()
+  jest
+    .spyOn(response, 'json')
+    .mockRejectedValue(new DOMException('private-marker', 'TimeoutError'))
+  jest.spyOn(global, 'fetch').mockResolvedValueOnce(response)
+  await expect(tokenizationKey('private-marker')).rejects.toThrow('Key unavailable')
+  const [log] = jest.mocked(console.warn).mock.calls[0]
+  expect(JSON.parse(log)).toMatchObject({ operation: 'key', http: 200, kind: 'timeout' })
+  expect(log).not.toContain('private-marker')
+})
 it('rejects card numbers in customer data before any reservation', async () => {
   const outcome = await service.pay(randomUUID(), {
     ...input,

@@ -3,6 +3,7 @@ const { randomUUID } = require('node:crypto')
 const { performance } = require('node:perf_hooks')
 const { chromium } = require('@playwright/test')
 const { application } = require('../dist/api/http')
+const { tokenizationKey } = require('../dist/api/payments')
 const { CheckoutService } = require('../dist/api/checkout')
 const { setup } = require('../dist/api/seed')
 const { Inventory } = require('../dist/api/store')
@@ -78,7 +79,7 @@ async function run() {
   const inventory = new Inventory()
   const app = await application(
     new CheckoutService(inventory, payments),
-    { publicKey: 'demo', baseURL: 'https://sandbox.invalid/v1' },
+    { publicKey: 'demo', baseURL: 'https://sandbox.invalid/v1', tokenizationKey },
     'dist/lambda/site',
   )
   await app.listen(0, '127.0.0.1')

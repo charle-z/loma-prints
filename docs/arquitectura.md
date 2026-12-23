@@ -33,6 +33,8 @@ Si se corta la conexión justo después, la pasarela pudo haber aprobado el pago
 
 El [controlador de NestJS](../api/http.ts) y la [tarea programada](../api/cloud.ts) llaman al mismo [servicio de compra](../api/checkout.ts). Ahí están las reglas para reservar, cobrar y decidir qué hacer con la respuesta. El servicio usa dos [puertos](../api/ports.ts). `Store` define las operaciones de [inventario y pedidos](../api/store.ts) y `Payments` las de la [pasarela](../api/payments.ts). En las pruebas podemos simular una pasarela que deja de responder y comprobar en la base qué pasó con la reserva.
 
+Al iniciar la aplicación le pasamos al controlador la función que obtiene la llave pública. Así podemos simular una falla al cargar la llave y comprobar que el formulario se detenga antes de reservar una unidad.
+
 La tienda le pide el cobro directamente a la pasarela para darle una respuesta al comprador en ese momento. Si el pago sigue pendiente y el comprador cierra la pestaña, la tarea programada sigue consultando el estado. Una cola añadiría otro paso y todavía habría que averiguar si la pasarela alcanzó a cobrar.
 
 ## Tráfico y acceso

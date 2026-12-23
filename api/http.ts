@@ -14,9 +14,13 @@ import { NestFactory } from '@nestjs/core'
 import { json, static as assets } from 'express'
 import helmet from 'helmet'
 import { CheckoutService } from './checkout'
-import { tokenizationKey } from './payments'
 import type { Result } from './ports'
 import type { Response } from 'express'
+type Tokenizer = {
+  publicKey: string
+  baseURL: string
+  tokenizationKey: (publicKey: string) => Promise<{ pem: string }>
+}
 const errors = {
   MISSING: 404,
   INVALID_KEY: 400,
@@ -32,7 +36,7 @@ function unwrap<T>(out: Result<T>) {
 }
 export async function application(
   service: CheckoutService,
-  { publicKey, baseURL }: { publicKey: string; baseURL: string },
+  { publicKey, baseURL, tokenizationKey }: Tokenizer,
   site?: string,
 ) {
   @Controller('api')

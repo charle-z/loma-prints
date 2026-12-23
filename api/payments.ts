@@ -32,30 +32,31 @@ export function credentials(config: Record<string, string | undefined> = process
     throw Error('Configure sandbox credentials')
   return { publicKey, secret, integrity }
 }
+function failureKind(error: unknown) {
+  if ((error instanceof Error || error instanceof DOMException) && error.name === 'TimeoutError')
+    return 'timeout'
+  if (error instanceof z.ZodError || error instanceof SyntaxError) return 'contract'
+  return 'transport'
+}
+function networkCode(error: unknown) {
+  if (!(error instanceof TypeError && error.cause instanceof Error && 'code' in error.cause))
+    return
+  const { code } = error.cause
+  if (typeof code === 'string' && /^[A-Z_]{2,40}$/.test(code)) return code
+}
 function logGatewayFailure(
   error: unknown,
   operation: 'key' | 'charge' | 'lookup',
   start: number,
   http?: number,
 ) {
-  const kind =
-    error instanceof z.ZodError || error instanceof SyntaxError
-      ? 'contract'
-      : (error instanceof Error || error instanceof DOMException) && error.name === 'TimeoutError'
-        ? 'timeout'
-        : 'transport'
+  const kind = failureKind(error)
+  const httpError = http !== undefined && (http < 200 || http >= 300)
   console.warn(
     JSON.stringify({
       event: 'gateway_error',
-      kind: http === undefined ? kind : http === 200 ? 'contract' : 'http',
-      code:
-        error instanceof TypeError &&
-        error.cause instanceof Error &&
-        'code' in error.cause &&
-        typeof error.cause.code === 'string' &&
-        /^[A-Z_]{2,40}$/.test(error.cause.code)
-          ? error.cause.code
-          : undefined,
+      kind: httpError ? 'http' : kind,
+      code: networkCode(error),
       operation,
       http,
       ms: Date.now() - start,
@@ -78,11 +79,11 @@ export async function tokenizationKey(publicKey: string) {
       .string()
       .trim()
       .max(2048)
-      .parse((await response.json()).data?.publicKey)
+      .parse((await response.json())?.data?.publicKey)
     const encoded = pem
       .match(/^-----BEGIN PUBLIC KEY-----([A-Za-z0-9+/=\s]+)-----END PUBLIC KEY-----$/)?.[1]
       .replace(/\s/g, '')
-    if (!encoded) throw Error('Invalid public key')
+    if (!encoded) throw new SyntaxError('Invalid public key')
     return { pem: `-----BEGIN PUBLIC KEY-----\n${encoded}\n-----END PUBLIC KEY-----` }
   } catch (error) {
     logGatewayFailure(error, 'key', start, http)
