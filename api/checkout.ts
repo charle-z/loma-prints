@@ -121,11 +121,7 @@ export class CheckoutService {
     if (status === 'PENDING' && checks > 16) status = 'REVIEW'
     const due =
       status === 'PENDING' ? Date.now() + Math.min(60000, 1000 * 2 ** checks) : undefined
-    const result = await this.store.save(
-      order,
-      { ...order, status, remote, due, checks },
-      stockEffect(status),
-    )
+    const result = await this.saveOutcome(order, { ...order, status, remote, due, checks })
     console.info(
       JSON.stringify({
         event: 'payment',
@@ -135,6 +131,24 @@ export class CheckoutService {
       }),
     )
     return result
+  }
+  private async saveOutcome(previous: Order, next: Order) {
+    const save = () => this.store.save(previous, next, stockEffect(next.status))
+    if (previous.remote || !next.remote) return save()
+    try {
+      return await save()
+    } catch {
+      return save().catch((error: unknown) => {
+        console.warn(
+          JSON.stringify({
+            event: 'reconcile_attention',
+            reference: previous.reference,
+            reason: 'save',
+          }),
+        )
+        throw error
+      })
+    }
   }
   async reconcile() {
     const now = Date.now()

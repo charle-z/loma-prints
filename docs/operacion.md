@@ -46,6 +46,8 @@ Las unidades disponibles, retenidas y vendidas suman el inventario inicial. Un r
 
 Si se repite la referencia, se pierde la respuesta o falla la validación del mensaje, no se da por hecho que el cobro falló. Con un identificador externo se puede consultar el estado original. Sin él, el pago queda en `REVIEW` hasta que alguien lo concilie. La tienda no reenvía el cobro.
 
+Cuando falla dos veces el guardado inicial de un resultado con identificador externo, busca el evento `reconcile_attention` con motivo `save`. Consulta el pedido por su referencia antes de intervenir. La escritura pudo completarse aunque se perdiera la respuesta. Si la referencia sigue sin confirmación, conserva la reserva y verifica el estado con el proveedor. El adaptador limita los reintentos por conflicto de DynamoDB a dos por escritura.
+
 ### Si se corta la conexión al pagar
 
 Una consulta que responde `404 MISSING` solo indica que aún no se encontró el intento. Si el navegador todavía no recibió un comprobante, en la siguiente consulta de estado pide `{"closeIfMissing":true}`. La reserva y el cierre compiten por la misma clave en DynamoDB.
