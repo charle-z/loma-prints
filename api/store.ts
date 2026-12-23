@@ -279,10 +279,14 @@ export class Inventory implements Store {
   }
 }
 export async function seed() {
-  const stockByPrint = { colina: 12, rio: 8, cumbre: 5 } satisfies Record<
-    (typeof posters)[number]['id'],
-    number
-  >
+  const stockByPrint = {
+    colina: 12,
+    rio: 8,
+    cumbre: 5,
+    cristo: 6,
+    gato: 6,
+    fernando: 6,
+  } satisfies Record<(typeof posters)[number]['id'], number>
   for (const [id, stock] of Object.entries(stockByPrint)) {
     try {
       await db.send(

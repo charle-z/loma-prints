@@ -64,7 +64,6 @@ export const spanish = {
   testCards: 'Ver tarjetas de prueba',
   approvedExample: 'Aprobada',
   declinedExample: 'Rechazada',
-  testVisa: 'Reconocimos tu Mastercard. Para esta prueba, elige una Visa de ejemplo.',
   exampleHint: 'Usa una fecha futura y tres dígitos de seguridad.',
   creditCard: 'Tarjeta de crédito',
   cardNumber: 'Número de tarjeta',

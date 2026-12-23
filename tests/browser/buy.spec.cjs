@@ -36,6 +36,7 @@ test('fits phone, tablet, landscape and desktop', async ({ page, browserName }) 
   for (const [width, height] of [
     [320, 568],
     [375, 667],
+    [600, 460],
     [667, 375],
     [768, 1024],
     [1440, 900],
@@ -47,6 +48,13 @@ test('fits phone, tablet, landscape and desktop', async ({ page, browserName }) 
       .locator('main img')
       .evaluateAll((images) => Promise.all(images.map((i) => i.decode())))
     await mobile(page)
+    expect(
+      await page
+        .locator('.selector button')
+        .evaluateAll((buttons) =>
+          buttons.every((b) => b.offsetWidth >= 44 && b.offsetHeight >= 44),
+        ),
+    ).toBe(true)
     expect(
       await page.locator('header').evaluate((el) => {
         const box = el.getBoundingClientRect()
@@ -64,7 +72,14 @@ test('fits phone, tablet, landscape and desktop', async ({ page, browserName }) 
     ).toBe(true)
     if (width === 375) {
       await page.evaluate(() => document.fonts.ready.then(() => true))
-      for (const name of ['Río Cali', 'Farallones', 'San Antonio']) {
+      for (const name of [
+        'Río Cali',
+        'Farallones',
+        'Cristo Rey',
+        'Gato del Río',
+        'San Fernando',
+        'San Antonio',
+      ]) {
         await page.getByRole('button', { name }).click()
         await page.locator('figure img').evaluate((i) => i.decode())
         const bounds = await action.boundingBox()
@@ -105,7 +120,7 @@ for (const [scenario, number, outcome] of [
         await Promise.all(images.map((image) => image.decode()))
         return images.map((image) => image.naturalWidth)
       })
-      expect(previews).toHaveLength(3)
+      expect(previews).toHaveLength(6)
       expect(previews.every((width) => width > 0 && width <= 200)).toBe(true)
       await page.getByRole('button', { name: 'Río Cali' }).click()
       await expect(page.getByRole('heading', { name: 'Río Cali' })).toBeVisible()
@@ -161,10 +176,16 @@ for (const [scenario, number, outcome] of [
     }
     if (pending) {
       await expect(page.locator('[name=installments]')).toHaveValue('3')
-      await fill('card', '5555555555554444')
-      await expect(dialog.getByText('Mastercard', { exact: true })).toBeVisible()
-      await expect(dialog.getByRole('status')).toContainText('Visa de ejemplo')
-      await mobile(page)
+      for (const [digits, network] of [
+        ['5555555555554444', 'Mastercard'],
+        ['378282246310005', 'Amex'],
+        ['30569309025904', 'Diners Club'],
+      ]) {
+        await fill('card', digits)
+        await expect(dialog.getByText(network, { exact: true })).toBeVisible()
+        await expect(dialog.getByRole('status')).toContainText('Visa de ejemplo')
+        await mobile(page)
+      }
     }
     if (scenario !== 'approval') await fill('card', number)
     await fill('date', '1233')
@@ -193,7 +214,7 @@ for (const [scenario, number, outcome] of [
     await expect(card).toHaveValue(masked)
     await expect(page.locator('[name=cvc]')).toHaveAttribute('type', 'password')
     expect(await page.evaluate(() => JSON.stringify(sessionStorage))).not.toMatch(
-      /tok_|"card"|"date"|"holder"|"cvc"|424242|411111|555555/,
+      /tok_|"card"|"date"|"holder"|"cvc"|424242|411111|555555|378282|305693/,
     )
     await expect(reviewButton).toBeDisabled()
     for (const box of await page.getByRole('checkbox').all()) await box.check()
@@ -240,7 +261,7 @@ for (const [scenario, number, outcome] of [
     const sent = page.waitForRequest((r) => new URL(r.url()).pathname === '/api/transactions')
     await page.getByRole('button', { name: /Pagar \$/ }).click()
     expect((await sent).postData()).not.toMatch(
-      /card_holder|exp_month|exp_year|"number"|"cvc"|424242|411111|555555/,
+      /card_holder|exp_month|exp_year|"number"|"cvc"|424242|411111|555555|378282|305693/,
     )
     if (lost) {
       await expect(page.getByRole('alert')).toContainText(outcome, { timeout: 6500 })

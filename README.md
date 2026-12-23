@@ -16,7 +16,7 @@ Elige una fotografía de Cali y compra un afiche de prueba. Cada pedido cuesta *
 | `4242 4242 4242 4242` | Pago aprobado. Se asigna la entrega y queda una unidad menos. |
 | `4111 1111 1111 1111` | Pago rechazado. La unidad vuelve a estar disponible.          |
 
-El formulario identifica Visa y Mastercard. Para completar el pago en este entorno usa una de las dos Visa de la tabla.
+El formulario reconoce Visa, Mastercard, Amex y Diners Club. Solo envía las dos Visa de la tabla a la pasarela de pruebas.
 
 Si recargas el resumen, se conservan los datos de envío y las cuotas durante 15 minutos. La tarjeta y las autorizaciones se piden de nuevo. **Si ya confirmaste el pago, consulta su estado antes de volver a intentarlo.**
 
@@ -39,7 +39,7 @@ Las pruebas usan una base en memoria y simulan la pasarela. No requieren credenc
 | Área     | Casos | Sentencias |   Ramas | Funciones |  Líneas |
 | -------- | ----: | ---------: | ------: | --------: | ------: |
 | API      |    37 |    91,82 % | 86,34 % |   91,46 % | 92,45 % |
-| Interfaz |    38 |    94,66 % | 90,98 % |   95,34 % | 96,25 % |
+| Interfaz |    38 |    94,75 % | 90,88 % |   95,34 % | 96,31 % |
 
 Pasaron 75 pruebas unitarias, 22 de integración y 21 de navegador en Chromium, Firefox y WebKit. El benchmark también comprueba que cuatro envíos con la misma clave generen un solo cobro y que, si cuatro compradores piden la última unidad, solo uno la obtenga.
 
@@ -84,5 +84,8 @@ Las fotos se redimensionaron y convirtieron a WebP.
 - [San Antonio · Mario Carvajal](https://commons.wikimedia.org/wiki/File:San_Antonio_Church.jpg) · [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/)
 - [Río Cali · Melissa Marin](https://commons.wikimedia.org/wiki/File:Puente_Ortiz_y_el_rio_Cali.jpg) · [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/)
 - [Farallones · Juan David Corrales Aguilar](https://commons.wikimedia.org/wiki/File:Farallones_de_cali_Vista_Monta%C3%B1as.jpg) · [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
+- [Cristo Rey · Reg Natarajan](https://commons.wikimedia.org/wiki/File:Cali_vista_desde_Cristo_rey.jpg) · [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/)
+- [Gato del Río · Mario Carvajal](https://commons.wikimedia.org/wiki/File:El_Gato_del_R%C3%ADo.jpg) · [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/)
+- [San Fernando · Javadumper](https://commons.wikimedia.org/wiki/File:Iglesia_de_San_fernando_cali_%281%29.JPG) · [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/)
 
 Para el diseño y la revisión de código usé Claude Code. Con Codex implementé la tienda, preparé las pruebas, revisé la documentación y desplegué en AWS.

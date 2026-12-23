@@ -6,7 +6,7 @@ const { application } = require('../dist/api/http')
 const { CheckoutService } = require('../dist/api/checkout')
 const { setup } = require('../dist/api/seed')
 const { Inventory } = require('../dist/api/store')
-const { path, total } = require('../dist/shared/checkout')
+const { path, total, posters } = require('../dist/shared/checkout')
 const samples = new Map()
 function sample(name, n) {
   assert.ok(Number.isFinite(n) && n >= 0)
@@ -90,7 +90,7 @@ async function run() {
       const r = await fetch(url + '/api/products')
       assert.equal(r.status, 200)
       const { products } = await r.json()
-      assert.equal(products.length, 3)
+      assert.equal(products.length, posters.length)
       sample('catalog_ms', performance.now() - start)
       return products.find((p) => p.id === 'colina')
     }
