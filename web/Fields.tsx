@@ -204,7 +204,10 @@ export function Fields({ product, gateway, review, expired }: Props) {
               autoComplete="off"
               inputMode="numeric"
               onChange={(e) => {
-                e.target.value = e.target.value.replace(/\D/g, '').replace(/^(\d\d)(\d)/, '$1/$2')
+                e.target.value = e.target.value
+                  .replace(/^(\d)\//, '0$1/')
+                  .replace(/\D/g, '')
+                  .replace(/^(\d\d)(\d)/, '$1/$2')
               }}
             />
           </label>

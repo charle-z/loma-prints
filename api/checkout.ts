@@ -46,6 +46,14 @@ type Fulfillment = {
   customerRecorded: boolean
   delivery: (Pick<Receipt, 'reference' | 'product'> & { state: string }) | null
 }
+export const stockEffect = {
+  APPROVED: 'assign',
+  DECLINED: 'release',
+  VOIDED: 'release',
+  ERROR: 'release',
+  REVIEW: 'hold',
+  PENDING: 'hold',
+} as const satisfies Record<Status, 'assign' | 'release' | 'hold'>
 export interface Store {
   catalog(): Promise<Product[]>
   fulfillment(attemptId: string): Promise<Fulfillment | undefined>

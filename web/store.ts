@@ -29,7 +29,6 @@ function persisted() {
   } catch {
     return initial
   }
-  return initial
 }
 type Draft = Partial<Shipping> & { installments?: number }
 export function draft(): Draft {

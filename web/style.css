@@ -135,14 +135,16 @@ figure {
 figcaption,
 footer,
 .note,
-.hint,
 .spec {
+  font-size: 13px;
+  line-height: 1.45;
+}
+.hint {
   font-size: 14px;
   line-height: 1.45;
 }
 figcaption {
   margin-left: var(--pad);
-  font-size: 13px;
   overflow-wrap: anywhere;
 }
 .license {
@@ -256,10 +258,6 @@ dl div:last-child dd {
   font-size: 26px;
   line-height: 1;
 }
-.spec,
-.note {
-  font-size: 13px;
-}
 .note {
   margin: 5px 0 0;
   text-align: center;
@@ -268,7 +266,6 @@ footer {
   margin: clamp(34px, 6vh, 72px) var(--pad) 0;
   padding-block: 18px 26px;
   border-top: var(--rule);
-  font-size: 13px;
 }
 dialog {
   width: min(540px, 100%);
