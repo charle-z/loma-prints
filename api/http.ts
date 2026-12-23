@@ -17,6 +17,7 @@ import { CheckoutService, Result } from './checkout'
 import type { Response } from 'express'
 const errors = {
   MISSING: 404,
+  INVALID_KEY: 400,
   INVALID: 400,
   SOLD_OUT: 409,
   REUSED: 409,

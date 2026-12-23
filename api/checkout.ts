@@ -7,26 +7,18 @@ import {
   Status,
   posters,
   total,
-  looksLikeCard,
+  validShippingText,
+  validEmail,
 } from '../shared/checkout'
 
-const text = z
-  .string()
-  .trim()
-  .min(3)
-  .max(90)
-  .regex(/^[^<>\r\n]+$/)
-  .refine((s) => !looksLikeCard(s))
+const text = z.string().trim().refine(validShippingText)
 const recovery = z.strictObject({ closeIfMissing: z.boolean().optional() })
 const consent = z.string().min(16).max(4096)
 export const request = z.strictObject({
   product: z.enum(posters.map((p) => p.id)),
   quoted: z.int().positive(),
   customer: z.strictObject({
-    email: z
-      .email()
-      .max(150)
-      .refine((s) => !looksLikeCard(s)),
+    email: z.string().trim().refine(validEmail),
     name: text,
     address: text,
     city: text,
@@ -73,7 +65,8 @@ export interface Payments {
   charge(order: Order, input: Checkout): Promise<PaymentReply>
   lookup(id: string): Promise<PaymentReply>
 }
-export type Failure = 'INVALID' | 'MISSING' | 'SOLD_OUT' | 'CHANGED' | 'REUSED' | 'CLOSED'
+export type Failure =
+  'INVALID_KEY' | 'INVALID' | 'MISSING' | 'SOLD_OUT' | 'CHANGED' | 'REUSED' | 'CLOSED'
 export type Result<T, E = Failure> = { ok: true; value: T } | { ok: false; error: E }
 export const success = <T>(value: T) => ({ ok: true as const, value })
 export const fail = <E extends string>(error: E) => ({ ok: false as const, error })
@@ -87,7 +80,7 @@ const hash = (s: string) => createHash('sha256').update(s).digest('hex')
 const receipt = ({ reference, status, amount, product }: Order) =>
   success<Receipt>({ reference, status, amount, product })
 const key = (k: unknown) =>
-  z.uuidv4().safeParse(k).success ? success(hash(String(k))) : fail('INVALID')
+  z.uuidv4().safeParse(k).success ? success(hash(String(k))) : fail('INVALID_KEY')
 export class CheckoutService {
   constructor(
     private readonly store: Store,
@@ -130,14 +123,17 @@ export class CheckoutService {
     return existing('SOLD_OUT')
   }
   async pay(k: unknown, data: unknown) {
-    const parsed = request.safeParse(data)
-    if (!parsed.success || !this.payments.acceptsToken(parsed.data.token)) return fail('INVALID')
-    const input = parsed.data
-    const held = await andThen(key(k), (attemptId) => this.reserve(attemptId, input))
-    return andThen(held, async ({ order, created }) => {
-      if (!created) return receipt(order)
-      const reply = await this.payments.charge(order, input)
-      return receipt(await this.apply(order, reply))
+    return andThen(key(k), async (attemptId) => {
+      const parsed = request.safeParse(data)
+      if (!parsed.success || !this.payments.acceptsToken(parsed.data.token))
+        return fail('INVALID')
+      const input = parsed.data
+      const held = await this.reserve(attemptId, input)
+      return andThen(held, async ({ order, created }) => {
+        if (!created) return receipt(order)
+        const reply = await this.payments.charge(order, input)
+        return receipt(await this.apply(order, reply))
+      })
     })
   }
   async fulfillment(k: unknown) {
@@ -147,9 +143,9 @@ export class CheckoutService {
     })
   }
   async check(k: unknown, options: unknown = {}) {
-    const request = recovery.safeParse(options)
-    if (!request.success) return fail('INVALID')
     return andThen(key(k), async (attemptId) => {
+      const request = recovery.safeParse(options)
+      if (!request.success) return fail('INVALID')
       if (request.data.closeIfMissing) await this.store.closeIfMissing(attemptId)
       const o = await this.refresh(attemptId)
       if (o === 'CLOSED') return fail('CLOSED')
