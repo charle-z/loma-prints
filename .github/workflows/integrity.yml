@@ -1,0 +1,22 @@
+name: Check published payment page
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '37 13 * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  integrity:
+    if: github.repository == 'charle-z/loma-prints' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+      - name: Compare three public resources without executing downloaded code
+        run: node scripts/verify-live.cjs --published

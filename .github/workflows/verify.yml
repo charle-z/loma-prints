@@ -55,6 +55,7 @@ jobs:
         run: |
           node scripts/pack.cjs
           node tests/assets.cjs
+          node scripts/verify-live.cjs --offline
           sam validate --lint --region us-east-1 --template-file template.yaml
       - name: Check three browsers in a restricted container
         run: bash scripts/check-browser.sh

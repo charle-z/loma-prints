@@ -128,7 +128,7 @@ La primera transacción de base de datos reserva una unidad y crea el pago y los
 
 **Invariante principal**. Las unidades disponibles, retenidas y vendidas suman el inventario inicial. Un tiempo de espera vencido por sí solo no permite concluir que el cobro falló. Si falta una respuesta fiable y se desconoce el identificador externo, la operación pasa a `REVIEW` y requiere conciliación manual. El sistema no promete ejecución exactamente una vez entre redes distintas.
 
-El [detalle de seguridad](docs/seguridad.md) explica los campos de tarjeta, los permisos de la página, el inventario de scripts y los límites de los controles.
+El [detalle de seguridad](docs/seguridad.md) explica los campos de tarjeta, los permisos de la página, el inventario de scripts y los límites de los controles. El [control de la versión publicada](.github/workflows/integrity.yml) revisa diariamente la página, el script, el estilo y las cabeceras frente a las huellas aprobadas. Para comprobarlo después de compilar, ejecuta `pnpm run verify:live`.
 
 ## Cómo orientarse en el código
 
