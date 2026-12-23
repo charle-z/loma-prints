@@ -32,7 +32,7 @@ export async function application(service: CheckoutService, publicKey: string, s
   @Controller('api')
   class CheckoutController {
     @Get('products') async products() {
-      return { products: await service.store.catalog(), publicKey, baseURL }
+      return { products: await service.catalog(), publicKey, baseURL }
     }
     @Get('fulfillment')
     async fulfillment(@Headers('idempotency-key') key: string) {

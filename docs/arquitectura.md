@@ -21,6 +21,10 @@ flowchart LR
 
 ## Límites
 
+El controlador HTTP y la tarea programada llaman al mismo servicio de compra. Este depende de dos puertos, inventario y pagos. Cambiar la pasarela por una simulación no cambia las reglas de reserva, entrega ni conciliación. Los errores de negocio interrumpen la operación antes del siguiente efecto. Por ejemplo, un importe modificado se rechaza antes de reservar. Un fallo de transporte después de cobrar puede tener un resultado incierto y requiere conciliación.
+
+El comprador necesita una referencia enseguida. La solicitud de pago es directa y la conciliación periódica usa un evento programado. Agregar una cola al cobro exigiría distinguir publicación, recepción y reintentos sin resolver por sí solo un tiempo de espera de la pasarela.
+
 - Público por HTTPS solo el sitio y las tres operaciones de compra. No hay ruta administrativa, listado de compradores o búsqueda por correo. La clave UUID de recuperación viaja en un encabezado, nunca en la URL. El comprobante muestra solo referencia, artículo, importe y estado.
 - Solo el navegador transmite el número ficticio y el CVC al tokenizador. La API rechaza campos extra. La llave pública se facilita al cliente, la privada y el secreto de integridad nunca salen del servidor. El proceso no necesita permisos de escritura en Parameter Store.
 - El rol de la función solo necesita leer su parámetro, escribir sus registros y operar su tabla e índice. Sin rol administrador, URL pública de Lambda, bases abiertas, acceso SSH, NAT ni servidores permanentes. La tabla es un servicio administrado con autorización IAM. El tráfico saliente usa TLS. Sin VPC dedicada no existe filtrado de salida a nivel de red.
@@ -53,7 +57,7 @@ El borrado diferido de los datos temporales no libera inventario. Cada cambio mo
 
 ## Si se interrumpe un pago
 
-Cada cinco minutos se revisan hasta tres pedidos vencidos. Si uno falla, el proceso continúa con los demás e informa cuántos seleccionó y cuántos fallaron. Esa capacidad es para la demo. Con tres fallos persistentes al principio de la cola, los pedidos siguientes podrían esperar indefinidamente. Antes de aumentar el tráfico hay que revisar la antigüedad del pendiente más viejo y atender los errores recurrentes.
+Cada cinco minutos se consultan hasta tres pedidos vencidos en orden de fecha. Si la lectura o el procesamiento de uno falla, se pospone su próxima consulta un minuto. La escritura exige que siga pendiente y que conserve la fecha observada. Así, si cambia entre consultas, prevalece la actualización concurrente. La reprogramación no cobra, no altera el inventario ni consume una comprobación de la pasarela. Un cuarto pedido vencido puede avanzar en el siguiente ciclo. Si tampoco se puede escribir en la base, el proceso registra el fallo y continúa con el lote. La indexación es eventual.
 
 Se configura una ventana de recuperación de un día en DynamoDB. Si hay que restaurar, detener nuevas escrituras y el programador, restaurar en una tabla aparte y comparar pedidos, reservas y entregas con los movimientos posteriores al punto elegido. Conciliar las diferencias por referencia con la pasarela antes de cambiar de tabla. Verificar permisos, índice y vencimientos y reactivar el tráfico solo cuando el saldo cuadre. Restaurar una tabla no revierte cobros externos.
 
@@ -62,5 +66,7 @@ Se configura una ventana de recuperación de un día en DynamoDB. Si hay que res
 Para esta escala una sola función sirve los archivos y la API. Aprovecha HTTPS administrado, la misma política y el mismo origen. Se paga una invocación por archivo incluso si el proceso necesita arrancar en frío. Medir latencia y solicitudes estáticas antes de añadir una distribución CDN. El programador recupera operaciones con pestaña cerrada. Un cambio en el banco no modifica DynamoDB por sí mismo.
 
 El registro de acceso de la API conserva siete días de identificadores de solicitud, estado HTTP y latencia. Tanto los registros como las copias continuas pueden generar cargos.
+
+Hay tres alarmas en la consola de CloudWatch. En periodos de cinco minutos se vigila si la API da un error 5xx, si alguna respuesta supera ocho segundos y si aparece un evento de atención. El filtro de registros agrupa errores de transporte o contrato, pagos en revisión, fallos de conciliación y pedidos cuya consulta tiene diez minutos de retraso. La métrica carece de dimensiones por cliente o pedido. Son umbrales de la demo. Un periodo sin datos no dispara la alarma ni demuestra que el programador siga activo. Solo el presupuesto tiene notificaciones por correo.
 
 Usar las métricas integradas de la etapa y de la función. Seguir 5xx, duración, throttles, invocaciones y errores. Separar la duración del proveedor del tiempo total. Los eventos de aplicación incluyen únicamente campos explícitos, sin cuerpos ni cabeceras. Buscar estados REVIEW para investigar pagos ambiguos. Las alertas de gasto se actualizan con retraso y no cortan el tráfico. Para retirar la demo, verificar los pendientes, retirar el stack y eliminar únicamente el parámetro y los artefactos de esta demo.

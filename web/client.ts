@@ -60,16 +60,18 @@ export function validate(card: Card, now = new Date()) {
     return s + (n > 9 ? n - 9 : n)
   }, 0)
   if (!brand(digits) || digits.length !== 16 || checksum % 10 !== 0 || !/^\d+$/.test(digits))
-    return 'Revisa el número de la tarjeta.'
+    return { field: 'card', message: 'Revisa el número de la tarjeta.' }
   if (!['4242424242424242', '4111111111111111'].includes(digits))
-    return 'Para probar el pago, usa una de las dos Visa de ejemplo.'
+    return { field: 'card', message: 'Para probar el pago, usa una de las dos Visa de ejemplo.' }
   if (
     !/^(0[1-9]|1[0-2])$/.test(card.exp_month) ||
     !/^\d{2}$/.test(card.exp_year) ||
     new Date(2000 + Number(card.exp_year), Number(card.exp_month), 1) <= now
   )
-    return 'Revisa la fecha de vencimiento.'
-  if (!/^\d{3}$/.test(card.cvc)) return 'El código de seguridad tiene tres dígitos.'
-  if (card.card_holder.trim().length < 3) return 'Escribe el nombre del titular.'
+    return { field: 'date', message: 'Revisa la fecha de vencimiento.' }
+  if (!/^\d{3}$/.test(card.cvc))
+    return { field: 'cvc', message: 'El código de seguridad tiene tres dígitos.' }
+  if (card.card_holder.trim().length < 3)
+    return { field: 'holder', message: 'Escribe el nombre del titular.' }
   return ''
 }

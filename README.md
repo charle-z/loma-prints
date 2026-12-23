@@ -4,7 +4,7 @@
 
 [Open the shop in English](https://2ta1ij7mll.execute-api.us-east-1.amazonaws.com/?lang=en) · [Payment controls](docs/seguridad.md)
 
-This test store sells one print at a time. Prices are in Colombian pesos and shipping is within Colombia. Use fictional details and the test numbers in the form. Select English or Español at any step. To verify the project locally, install the prerequisites below and run `npm run check`, `npm run e2e` and `npm run bench`. See the [system map](docs/arquitectura.md) and [API collection](docs/Loma.postman_collection.json).
+This test store sells one print at a time. Prices are in Colombian pesos and shipping is within Colombia. Use fictional details and the test numbers in the form. Select English or Español at any step. To verify the project locally, install the prerequisites below and run `pnpm run check`, `pnpm run e2e` and `pnpm run bench`. See the [system map](docs/arquitectura.md) and [API collection](docs/Loma.postman_collection.json).
 
 Se vende un afiche por pedido. La tienda muestra las unidades disponibles y calcula en pesos colombianos el afiche ($42.000), la tarifa base ($2.000) y el envío ($8.000). Total de prueba **$52.000 COP**. El servidor calcula el importe en centavos a partir de su catálogo.
 
@@ -30,35 +30,37 @@ La edición reúne tres fotografías reales. Las copias para web conservan la pr
 
 ## Instalar y verificar sin credenciales
 
-Usa Node.js 22.13 o superior, npm y Java 17 o superior. Descarga [DynamoDB Local v3](https://d1ni2b6xgvw0s0.cloudfront.net/v3.x/dynamodb_local_latest.zip), verifica la [suma publicada por AWS](https://d1ni2b6xgvw0s0.cloudfront.net/v3.x/dynamodb_local_latest.zip.sha256) y extrae el JAR y su directorio de bibliotecas juntos en `.local/db`. Para utilizar otra carpeta define `DYNAMO_LOCAL` con su ruta absoluta. Si Java no está en PATH configura `JAVA_HOME`. No se necesita Docker.
+Usa Node.js 22.13 o superior, pnpm 11.29.1 y Java 17 o superior. Si usas Corepack con Node 22, ejecuta `corepack enable pnpm` para respetar la versión de `packageManager`. Descarga [DynamoDB Local v3](https://d1ni2b6xgvw0s0.cloudfront.net/v3.x/dynamodb_local_latest.zip), verifica la [suma publicada por AWS](https://d1ni2b6xgvw0s0.cloudfront.net/v3.x/dynamodb_local_latest.zip.sha256) y extrae el JAR y su directorio de bibliotecas juntos en `.local/db`. Para utilizar otra carpeta define `DYNAMO_LOCAL` con su ruta absoluta. Si Java no está en PATH configura `JAVA_HOME`. No se necesita Docker.
 
 ```sh
-npm ci --ignore-scripts
-npm run check
-npx playwright install chromium firefox webkit
-npm run e2e
+pnpm install --frozen-lockfile --ignore-scripts
+pnpm run check
+pnpm exec playwright install --only-shell chromium firefox webkit
+pnpm run e2e
 ```
 
 En Linux instala también las dependencias del sistema de Playwright si faltan. Deja libres los puertos locales 8137 y 3137. Las pruebas de integración y navegador levantan y detienen su propia base de datos en memoria. Ejecuta los comandos en orden. La verificación compila primero el código que usa Playwright. Los casos de navegador sustituyen la pasarela con respuestas controladas.
 
 ### Integración continua
 
-[GitHub Actions](.github/workflows/verify.yml) comprueba cada propuesta a `main` y cada cambio integrado. Instala el archivo de bloqueo sin scripts de instalación, ejecuta `npm audit` con umbral moderado y valida la huella de DynamoDB Local 3.3.1 antes de abrir el ZIP. La [distribución oficial](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DynamoDBLocal.DownloadingAndRunning.html) usa una URL que cambia de contenido. Si la huella cambia, revisar la versión y la suma del proveedor antes de actualizarla.
+[GitHub Actions](.github/workflows/verify.yml) comprueba cada propuesta a `main` y cada cambio integrado. Instala el archivo de bloqueo sin scripts de instalación, ejecuta `pnpm audit` con umbral moderado y valida la huella de DynamoDB Local 3.3.1 antes de abrir el ZIP. La [distribución oficial](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DynamoDBLocal.DownloadingAndRunning.html) usa una URL que cambia de contenido. Si la huella cambia, revisar la versión y la suma del proveedor antes de actualizarla.
 
-El trabajo ejecuta `npm run check`, comprueba el paquete de Lambda y la plantilla con `sam validate --lint`, y prueba la tienda local en tres navegadores. Tiene permiso de lectura del repositorio, sin credenciales de nube, cobros, pruebas de carga ni despliegue automático. La aprobación, el rechazo y la recuperación de un estado pendiente se simulan de forma independiente de la detección de la marca.
+El trabajo ejecuta `pnpm run check`, comprueba el paquete de Lambda y la plantilla con `sam validate --lint`, y prueba la tienda local en tres navegadores. Tiene permiso de lectura del repositorio, sin credenciales de nube, cobros, pruebas de carga ni despliegue automático. La aprobación, el rechazo y la recuperación de un estado pendiente se simulan de forma independiente de la detección de la marca.
 
-En el ejecutor de Linux las pruebas de navegador se ejecutan sin red externa. Se usa la [imagen de Playwright](https://playwright.dev/docs/docker) con la versión de la biblioteca y la huella de la imagen fijadas en el flujo. Al actualizar Playwright revisa ambos valores juntos. El contenedor recibe una copia temporal de los archivos de prueba y Java en modo de lectura. El contenedor se ejecuta sin capacidades de Linux, con la raíz de solo lectura y espacio temporal limitado. El despliegue no usa Docker.
+El [contenedor de pruebas](scripts/Browser.Dockerfile) incluye las bibliotecas de Linux para los tres motores. El [script de ejecución](scripts/check-browser.sh) monta Node, Java, los navegadores y la suite en modo de lectura. El proceso se ejecuta como usuario sin privilegios, sin red externa y sin capacidades de Linux. Tiene límites de dos CPU, 2 GiB de memoria y 512 procesos. Solo los directorios temporales de trabajo y capturas necesitan escritura. La tienda desplegada usa un ZIP de Lambda.
+
+El pipeline comprueba las dependencias, secretos, configuración e imagen de pruebas con Trivy y bloquea hallazgos altos o críticos. pnpm verifica el archivo de bloqueo, desactiva los scripts de instalación y rechaza dependencias indirectas de orígenes no convencionales. Para nuevas versiones se exige un día de antigüedad. Las cinco excepciones exactas en `pnpm-workspace.yaml` son versiones ya instaladas y cotejadas por integridad al migrar.
 
 ### Resultados reproducibles
 
-Jest mide por separado el backend y el frontend, incluido el código compartido en ambos. El mínimo configurado para cada columna es 81 %. Las cifras de abajo corresponden a `npm run test:api` y `npm run test:web`. Prueban el dominio, los adaptadores y los componentes en memoria. Las llamadas a AWS y a la pasarela se sustituyen con dobles. El servidor local, la base de datos y los navegadores se prueban aparte.
+Jest mide por separado el backend y el frontend, incluido el código compartido en ambos. El mínimo configurado para cada columna es 81 %. Las cifras de abajo corresponden a `pnpm run test:api` y `pnpm run test:web`. Prueban el dominio, los adaptadores y los componentes en memoria. Las llamadas a AWS y a la pasarela se sustituyen con dobles. El servidor local, la base de datos y los navegadores se prueban aparte.
 
 | Área     | Casos | Sentencias |   Ramas | Funciones |  Líneas |
 | -------- | ----: | ---------: | ------: | --------: | ------: |
-| API      |    34 |    92,77 % | 85,46 % |   95,08 % | 93,56 % |
-| Interfaz |    28 |    93,00 % | 87,01 % |   93,61 % | 95,32 % |
+| API      |    34 |    91,72 % | 84,83 % |   93,75 % | 92,65 % |
+| Interfaz |    29 |    94,36 % | 90,20 % |   95,83 % | 96,29 % |
 
-Los 17 casos de `npm run test:integration` verifican el contrato HTTP y las escrituras en DynamoDB Local. Cubren, entre otros, dos compradores que disputan el último afiche, una clave repetida, la entrega tras aprobación y la devolución del inventario tras rechazo. Fuerzan una segunda confirmación mientras la primera espera a la pasarela y comprueban que una respuesta tardía no revierta una aprobación. También simulan una caída antes de solicitar el cobro y la pérdida de la respuesta del almacén antes y después de guardar una aprobación. Se ejecutan después de medir cobertura y sus líneas no suman en la tabla.
+Los 18 casos de `pnpm run test:integration` verifican el contrato HTTP y las escrituras en DynamoDB Local. Cubren, entre otros, dos compradores que disputan el último afiche, una clave repetida, la entrega tras aprobación y la devolución del inventario tras rechazo. Fuerzan una segunda confirmación mientras la primera espera a la pasarela y comprueban que una respuesta tardía no revierta una aprobación. También simulan una caída antes de solicitar el cobro y la pérdida de la respuesta del almacén antes y después de guardar una aprobación. Se ejecutan después de medir cobertura y sus líneas no suman en la tabla.
 
 La suite de API incluye una prueba de propiedades con 250 secuencias reproducibles (semilla 42736). Combina esperas, respuestas inconsistentes y estados finales para comprobar que la conciliación conserva el identificador, deja de escribir al llegar a un estado terminal y nunca solicita otro cobro.
 
@@ -75,16 +77,16 @@ java -Djava.library.path=.local/db/DynamoDBLocal_lib -jar .local/db/DynamoDBLoca
 Crea un archivo local `.env` ignorado por Git con tus propios valores de pruebas para `PAY_PUBLIC`, `PAY_PRIVATE` y `PAY_INTEGRITY`. Añade `SANDBOX_URL` con la URL base HTTPS del entorno de pruebas suministrado, incluido el sufijo `/v1` sin barra final. No se admiten llaves de producción. En otra terminal ejecuta lo siguiente.
 
 ```sh
-npm run build
-npm run seed
-npm start
+pnpm run build
+pnpm run seed
+pnpm start
 ```
 
 Abre [la tienda local](http://127.0.0.1:3137/). La semilla inserta únicamente los productos que faltan. Al cerrar Java se pierde la información de esa sesión. Para simular compras sin contactar a la pasarela usa las pruebas de navegador.
 
 ### Medición local
 
-`npm run bench` compila la tienda y arranca una base efímera, la API real de la aplicación y Chromium con conexiones limitadas al origen local. El puerto de pagos responde con datos sintéticos. Mide el catálogo, la disponibilidad de las imágenes y la apertura del formulario en 375 × 667. Envía diez pares de rechazos y aprobaciones y verifica el inventario después de cada par. Mide también la repetición de la misma compra y la consulta de estado.
+`pnpm run bench` compila la tienda y arranca una base efímera, la API real de la aplicación y Chromium con conexiones limitadas al origen local. El puerto de pagos responde con datos sintéticos. Mide el catálogo, la disponibilidad de las imágenes y la apertura del formulario en 375 × 667. Envía diez pares de rechazos y aprobaciones y verifica el inventario después de cada par. Mide también la repetición de la misma compra y la consulta de estado.
 
 Al final cuatro solicitudes simultáneas con una clave comparten un solo cobro. Otras cuatro con claves distintas disputan la última unidad. Debe haber una aprobación y tres conflictos. El comando falla si el inventario o el contador de cobros rompe esas condiciones. Informa mediana y p95 por rango más próximo. Para diez muestras ese p95 es el máximo. Los tiempos incluyen trabajo local de navegador o HTTP, según el indicador, y no representan la capacidad de la pasarela.
 
@@ -133,10 +135,10 @@ El [detalle de seguridad](docs/seguridad.md) explica los campos de tarjeta, los 
 - `web/` agrupa la aplicación React, el estado de compra con Redux Toolkit y el cliente de tokenización. `shared/` contiene el contrato y la regla del total.
 - `api/checkout.ts` define los casos de uso y los puertos de inventario y pagos. Cada paso devuelve un resultado de éxito o de error. Un error esperado corta la secuencia antes del siguiente efecto. Las indisponibilidades de infraestructura siguen la ruta de excepción.
 - `api/store.ts` y `api/payments.ts` adaptan DynamoDB y la pasarela. `api/http.ts` traduce el contrato a HTTP con NestJS. `api/cloud.ts` conecta el mismo núcleo a Lambda y al programador.
-- `npm run check` comprueba formato, ESLint con reglas de seguridad y accesibilidad, TypeScript, compilación y Jest. `npm audit` revisa dependencias contra el registro. El alcance de la demo es de pruebas y no acredita certificación PCI DSS.
+- `pnpm run check` comprueba formato, ESLint con reglas de seguridad y accesibilidad, TypeScript, compilación y Jest. `pnpm audit` revisa dependencias contra el registro. El alcance de la demo es de pruebas y no acredita certificación PCI DSS.
 
 ## Despliegue
 
-`npm run bundle` produce únicamente el paquete de ejecución en `dist/lambda`. La plantilla AWS SAM utiliza API Gateway HTTP API, Lambda ARM64, DynamoDB bajo demanda, EventBridge Scheduler, registros de CloudWatch y un presupuesto con notificaciones. El despliegue necesita un parámetro privado SecureString con las tres variables de pruebas en JSON, la URL pública de la pasarela de pruebas en el parámetro `SandboxUrl`, un correo de alertas y autorización para crear los roles de la plantilla. Revisa los recursos y los costos antes de desplegar en otra cuenta. Invoca la función una vez con `{"task":"seed"}` para inicializar los productos. No hay una ruta HTTP de inicialización.
+`pnpm run bundle` produce únicamente el paquete de ejecución en `dist/lambda`. La plantilla AWS SAM utiliza API Gateway HTTP API, Lambda ARM64, DynamoDB bajo demanda, EventBridge Scheduler, registros de CloudWatch y un presupuesto con notificaciones. El despliegue necesita un parámetro privado SecureString con las tres variables de pruebas en JSON, la URL pública de la pasarela de pruebas en el parámetro `SandboxUrl`, un correo de alertas y autorización para crear los roles de la plantilla. Revisa los recursos y los costos antes de desplegar en otra cuenta. Invoca la función una vez con `{"task":"seed"}` para inicializar los productos. No hay una ruta HTTP de inicialización.
 
 Se usó Claude Code para explorar opciones de diseño y Codex para implementar el flujo, preparar pruebas, revisar la documentación y desplegar la tienda. Los resultados de las simulaciones y los del entorno de pruebas de la pasarela se distinguen en la verificación.

@@ -43,7 +43,19 @@ type Props = {
 export function Fields({ product, gateway, review, previous }: Props) {
   const { t, en } = useLocale()
   const [terms, setTerms] = useState<Awaited<ReturnType<typeof policies>>>()
-  const [error, show] = useState('')
+  const [error, show] = useState<string | ReturnType<typeof validate>>('')
+  const problem = typeof error === 'string' ? null : error
+  const invalid = (name: string) =>
+    problem?.field === name
+      ? ({ 'aria-invalid': true, 'aria-describedby': 'payment-error' } as const)
+      : {}
+  const feedback = (...names: string[]) =>
+    problem &&
+    names.includes(problem.field) && (
+      <p id="payment-error" role="alert">
+        {t(problem.message)}
+      </p>
+    )
   const [busy, wait] = useState(false)
   const [issuer, setIssuer] = useState('')
   const form = useRef<HTMLFormElement>(null)
@@ -125,6 +137,7 @@ export function Fields({ product, gateway, review, previous }: Props) {
     const issue = validate(card)
     if (issue) {
       show(issue)
+      field(f, issue.field).focus()
       return
     }
     const person = shipping(f)
@@ -165,6 +178,7 @@ export function Fields({ product, gateway, review, previous }: Props) {
       onChange={(e) => {
         const target = e.target
         if (!(target instanceof HTMLInputElement || target instanceof HTMLSelectElement)) return
+        if (target.name === problem?.field) show('')
         if (!['name', 'email', 'address', 'city', 'installments'].includes(target.name)) return
         const person = shipping(e.currentTarget)
         const installments = Number(get(e.currentTarget, 'installments'))
@@ -197,6 +211,7 @@ export function Fields({ product, gateway, review, previous }: Props) {
           </strong>
           <input
             name="card"
+            {...invalid('card')}
             type="text"
             spellCheck={false}
             autoComplete="off"
@@ -211,7 +226,8 @@ export function Fields({ product, gateway, review, previous }: Props) {
             }}
           />
         </label>
-        {issuer === 'Mastercard' && (
+        {feedback('card')}
+        {issuer === 'Mastercard' && problem?.field !== 'card' && (
           <p role="status" className="hint">
             {t('Reconocimos tu Mastercard. Para esta prueba, elige una Visa de ejemplo.')}
           </p>
@@ -221,6 +237,7 @@ export function Fields({ product, gateway, review, previous }: Props) {
             {t('Vence')}
             <input
               name="date"
+              {...invalid('date')}
               required
               pattern="[0-9]{2}/[0-9]{2}"
               placeholder={t('MM/AA')}
@@ -236,6 +253,7 @@ export function Fields({ product, gateway, review, previous }: Props) {
             CVC
             <input
               name="cvc"
+              {...invalid('cvc')}
               type="password"
               autoComplete="off"
               required
@@ -245,10 +263,17 @@ export function Fields({ product, gateway, review, previous }: Props) {
             />
           </label>
         </div>
+        {feedback('date', 'cvc')}
         <div className="pair owner">
           <label>
             {t('Nombre en la tarjeta')}
-            <input required name="holder" maxLength={70} autoComplete="off" />
+            <input
+              {...invalid('holder')}
+              required
+              name="holder"
+              maxLength={70}
+              autoComplete="off"
+            />
           </label>
           <label>
             {t('Cuotas')}
@@ -262,6 +287,7 @@ export function Fields({ product, gateway, review, previous }: Props) {
             </select>
           </label>
         </div>
+        {feedback('holder')}
       </fieldset>
       <fieldset disabled={busy}>
         <legend>{t('Envío en Colombia')}</legend>
@@ -319,7 +345,7 @@ export function Fields({ product, gateway, review, previous }: Props) {
           </label>
         ))}
       </fieldset>
-      {error && (
+      {typeof error === 'string' && error && (
         <p
           role="alert"
           ref={(el) => {

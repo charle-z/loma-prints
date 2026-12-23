@@ -1,5 +1,5 @@
 const name = process.env.SUITE
-if (!['api', 'web', 'integration'].includes(name)) throw Error('Use npm test')
+if (!['api', 'web', 'integration'].includes(name)) throw Error('Use pnpm test')
 module.exports = {
   testEnvironment: name === 'web' ? 'jsdom' : 'node',
   testMatch:

@@ -28,6 +28,7 @@ function fixture(o: Order, answer: Payment | null) {
     reserve: jest.fn(),
     closeIfMissing: jest.fn(),
     due: jest.fn(),
+    defer: jest.fn(),
     read: async () => o,
     save: jest.fn(async (_, next: Order) => next),
   }
@@ -69,7 +70,8 @@ it('reconciles the rest of a batch when a read fails and logs only totals', asyn
   const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
   const info = jest.spyOn(console, 'info').mockImplementation(() => {})
   try {
-    store.due = async () => ['failed-read', 'next']
+    store.due = async () => ['failed-read', 'next'].map((pk) => ({ pk, due: 1 }))
+    store.defer = jest.fn().mockRejectedValue(new Error('write unavailable'))
     store.read = async (pk) => {
       if (pk === 'failed-read') throw Error('internal detail')
       return seed
@@ -77,8 +79,15 @@ it('reconciles the rest of a batch when a read fails and logs only totals', asyn
     await service.reconcile()
     expect(payments.lookup).toHaveBeenCalledTimes(1)
     expect(store.save).toHaveBeenCalledWith(seed, expect.objectContaining({ status: 'APPROVED' }))
+    expect(store.defer).toHaveBeenCalledWith('failed-read', 1)
     expect(warn).toHaveBeenCalledWith(
-      JSON.stringify({ event: 'reconcile', selected: 2, failed: 1 }),
+      JSON.stringify({
+        event: 'reconcile_attention',
+        selected: 2,
+        failed: 1,
+        notDeferred: 1,
+        late: true,
+      }),
     )
   } finally {
     warn.mockRestore()

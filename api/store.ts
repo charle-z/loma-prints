@@ -2,6 +2,7 @@ import { DynamoDBClient } from '@aws-sdk/client-dynamodb'
 import {
   DynamoDBDocumentClient,
   GetCommand,
+  UpdateCommand,
   QueryCommand,
   TransactWriteCommand,
   PutCommand,
@@ -28,6 +29,8 @@ const cancelled = (e: unknown) =>
   'CancellationReasons' in e &&
   Array.isArray(e.CancellationReasons) &&
   e.CancellationReasons.some((r) => r.Code === 'ConditionalCheckFailed')
+const conditionFailed = (e: unknown) =>
+  e instanceof Error && e.name === 'ConditionalCheckFailedException'
 const ttl = () => Math.floor(Date.now() / 1000) + 86400 * 7
 export class Inventory implements Store {
   async catalog() {
@@ -89,7 +92,7 @@ export class Inventory implements Store {
         }),
       )
     } catch (e) {
-      if (!(e instanceof Error && e.name === 'ConditionalCheckFailedException')) throw e
+      if (!conditionFailed(e)) throw e
     }
   }
   async reserve(o: Order, p: Product, c: Shipping) {
@@ -224,7 +227,27 @@ export class Inventory implements Store {
         Limit: 3,
       }),
     )
-    return Items.map((x) => String(x.pk))
+    return Items.map(({ pk, due }) => ({ pk: String(pk), due: Number(due) }))
+  }
+  async defer(pk: string, due: number) {
+    try {
+      await db.send(
+        new UpdateCommand({
+          TableName,
+          Key: row(pk),
+          UpdateExpression: 'SET due = :later',
+          ConditionExpression: '#s = :pending AND due = :prior',
+          ExpressionAttributeNames: { '#s': 'status' },
+          ExpressionAttributeValues: {
+            ':pending': 'PENDING',
+            ':prior': due,
+            ':later': Date.now() + 60000,
+          },
+        }),
+      )
+    } catch (e) {
+      if (!conditionFailed(e)) throw e
+    }
   }
 }
 export async function seed() {
@@ -249,7 +272,7 @@ export async function seed() {
         }),
       )
     } catch (e) {
-      if (!(e instanceof Error && e.name === 'ConditionalCheckFailedException')) throw e
+      if (!conditionFailed(e)) throw e
     }
   }
 }

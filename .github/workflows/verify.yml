@@ -30,8 +30,18 @@ jobs:
           package-manager-cache: false
       - name: Install locked dependencies and check advisories
         run: |
-          npm ci --ignore-scripts --no-audit --no-fund
-          npm audit --audit-level=moderate
+          corepack enable pnpm
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm audit --audit-level=moderate
+      - name: Check dependencies, secrets and infrastructure
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --max-time 120 https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz -o trivy.tgz
+          echo "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  trivy.tgz" | sha256sum -c -
+          tar -xzf trivy.tgz trivy
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          cd "$GITHUB_WORKSPACE"
+          "$RUNNER_TEMP/trivy" fs --include-dev-deps --exit-code 1 --scanners vuln,misconfig,secret --severity HIGH,CRITICAL --skip-dirs node_modules .
       - name: Prepare DynamoDB Local 3.3.1
         run: |
           echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
@@ -40,22 +50,11 @@ jobs:
           mkdir -p .local/db
           unzip -q "$RUNNER_TEMP/db.zip" -d .local/db
       - name: Check formatting, static analysis, types, build and Jest coverage
-        run: npm run check
+        run: pnpm run check
       - name: Check the deployment package and template offline
         run: |
           node scripts/pack.cjs
           node tests/assets.cjs
           sam validate --lint --region us-east-1 --template-file template.yaml
-      - name: Check the local shop in three browsers with simulated payments
-        run: |
-          test "$(node -p "require('playwright-core/package.json').version")" = '1.66.1'
-          suite="$RUNNER_TEMP/shop"
-          mkdir -p "$suite/.local"
-          cp -a .local/db "$suite/.local/"
-          cp -a dist scripts tests node_modules package.json playwright.config.cjs "$suite/"
-          docker run --rm --init --network none --shm-size=1g \
-            --cap-drop=ALL --security-opt=no-new-privileges --read-only --tmpfs /tmp:rw,exec,nosuid,size=1g \
-            --user "$(id -u):$(id -g)" -e HOME=/tmp -e CI=1 -e JAVA_HOME=/opt/java \
-            -v "$JAVA_HOME_21_X64:/opt/java:ro" -v "$suite:/shop" -w /shop \
-            mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199 \
-            node scripts/local.cjs node_modules/@playwright/test/cli.js test
+      - name: Check three browsers in a restricted container
+        run: bash scripts/check-browser.sh

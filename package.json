@@ -29,6 +29,7 @@
     "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "^9.39.5",
     "@playwright/test": "^1.66.1",
+    "@testing-library/dom": "10.4.2",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
     "@types/express": "^5.0.6",
@@ -45,6 +46,7 @@
     "fast-check": "4.11.1",
     "jest": "^30.5.2",
     "jest-environment-jsdom": "^30.5.2",
+    "playwright-core": "1.66.1",
     "prettier": "^3.10.3",
     "supertest": "^7.3.2",
     "ts-jest": "^29.4.15",
@@ -59,18 +61,14 @@
     "seed": "node --env-file-if-exists=.env dist/api/seed.js",
     "lint": "eslint api web shared tests --max-warnings=0",
     "format": "prettier --write .",
-    "check": "prettier --check . && npm run lint && npm run build && npm test",
-    "test": "npm run test:api && npm run test:web && npm run test:integration",
+    "check": "prettier --check . && pnpm run lint && pnpm run build && pnpm test",
+    "test": "pnpm run test:api && pnpm run test:web && pnpm run test:integration",
     "test:api": "node tests/jest.cjs api",
     "test:integration": "node scripts/local.cjs tests/jest.cjs integration",
     "test:web": "node tests/jest.cjs web",
     "e2e": "node scripts/local.cjs node_modules/@playwright/test/cli.js test",
-    "bundle": "npm run build && node scripts/pack.cjs && node tests/assets.cjs",
-    "bench": "npm run build && node scripts/local.cjs tests/bench.cjs"
+    "bundle": "pnpm run build && node scripts/pack.cjs && node tests/assets.cjs",
+    "bench": "pnpm run build && node scripts/local.cjs tests/bench.cjs"
   },
-  "overrides": {
-    "parse5": "8.1.1",
-    "glob": "15.0.9",
-    "minimatch@>=7": "11.0.21"
-  }
+  "packageManager": "pnpm@11.29.1"
 }

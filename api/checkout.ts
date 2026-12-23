@@ -61,7 +61,8 @@ export interface Store {
   closeIfMissing(pk: string): Promise<void>
   reserve(o: Order, p: Product, c: Checkout['customer']): Promise<boolean>
   save(o: Order, next: Order): Promise<Order>
-  due(now: number): Promise<string[]>
+  due(now: number): Promise<{ pk: string; due: number }[]>
+  defer(pk: string, due: number): Promise<void>
 }
 export interface Payments {
   charge(order: Order, input: Checkout): Promise<Payment | null>
@@ -84,9 +85,12 @@ const key = (k: unknown) =>
   z.uuidv4().safeParse(k).success ? success(hash(String(k))) : fail('INVALID')
 export class CheckoutService {
   constructor(
-    readonly store: Store,
-    private payments: Payments,
+    private readonly store: Store,
+    private readonly payments: Payments,
   ) {}
+  catalog() {
+    return this.store.catalog()
+  }
   async pay(k: unknown, data: unknown) {
     const parsed = request.safeParse(data)
     if (!parsed.success) return fail('INVALID')
@@ -169,18 +173,33 @@ export class CheckoutService {
     return result
   }
   async reconcile() {
-    const ids = await this.store.due(Date.now())
-    if (!ids.length) return
+    const now = Date.now()
+    const batch = await this.store.due(now)
+    if (!batch.length) return
     let failed = 0
-    for (const pk of ids) {
+    let notDeferred = 0
+    for (const { pk, due } of batch) {
       try {
         await this.refresh(pk)
       } catch {
         failed++
+        // A broken order must not occupy the first page on every run.
+        try {
+          await this.store.defer(pk, due)
+        } catch {
+          notDeferred++
+        }
       }
     }
-    const summary = JSON.stringify({ event: 'reconcile', selected: ids.length, failed })
-    if (failed) console.warn(summary)
+    const late = now - batch[0].due >= 10 * 60 * 1000
+    const summary = JSON.stringify({
+      event: failed || late ? 'reconcile_attention' : 'reconcile',
+      selected: batch.length,
+      failed,
+      notDeferred,
+      late,
+    })
+    if (failed || late) console.warn(summary)
     else console.info(summary)
   }
 }
