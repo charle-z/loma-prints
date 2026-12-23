@@ -32,7 +32,7 @@ export const request = z.strictObject({
     city: text,
   }),
   installments: z.int().min(1).max(36),
-  token: z.string().regex(/^tok_(stagtest|test)_[\w-]{4,150}$/),
+  token: z.string().min(1).max(256),
   acceptance: consent,
   personal: consent,
 })
@@ -64,16 +64,19 @@ export interface Store {
   due(now: number): Promise<{ attemptId: string; due: number }[]>
   defer(attemptId: string, due: number): Promise<void>
 }
-export type PaymentReply =
-  Payment | { failure: 'refused' | 'timeout' | 'transport' | 'contract' | 'unconfirmed' }
+export type PaymentReply = Result<
+  Payment,
+  'refused' | 'timeout' | 'transport' | 'contract' | 'unconfirmed'
+>
 export interface Payments {
+  acceptsToken(token: string): boolean
   charge(order: Order, input: Checkout): Promise<PaymentReply>
   lookup(id: string): Promise<PaymentReply>
 }
 export type Failure = 'INVALID' | 'MISSING' | 'SOLD_OUT' | 'CHANGED' | 'REUSED' | 'CLOSED'
-type Result<T> = { ok: true; value: T } | { ok: false; error: Failure }
-const success = <T>(value: T): Result<T> => ({ ok: true, value })
-const fail = (error: Failure): Result<never> => ({ ok: false, error })
+export type Result<T, E = Failure> = { ok: true; value: T } | { ok: false; error: E }
+export const success = <T>(value: T) => ({ ok: true as const, value })
+export const fail = <E extends string>(error: E) => ({ ok: false as const, error })
 async function andThen<T, U>(
   result: Result<T>,
   step: (v: T) => Promise<Result<U>>,
@@ -128,7 +131,7 @@ export class CheckoutService {
   }
   async pay(k: unknown, data: unknown) {
     const parsed = request.safeParse(data)
-    if (!parsed.success) return fail('INVALID')
+    if (!parsed.success || !this.payments.acceptsToken(parsed.data.token)) return fail('INVALID')
     const input = parsed.data
     const held = await andThen(key(k), (attemptId) => this.reserve(attemptId, input))
     return andThen(held, async ({ order, created }) => {
@@ -156,25 +159,25 @@ export class CheckoutService {
   async refresh(attemptId: string) {
     const o = await this.store.read(attemptId)
     if (typeof o !== 'object' || o.status !== 'PENDING' || !o.due || o.due > Date.now()) return o
-    return this.apply(
-      o,
-      o.remote ? await this.payments.lookup(o.remote) : { failure: 'unconfirmed' },
-    )
+    return this.apply(o, o.remote ? await this.payments.lookup(o.remote) : fail('unconfirmed'))
   }
-  private async apply(o: Order, p: PaymentReply) {
+  private async apply(o: Order, reply: PaymentReply) {
     let status: Status = 'REVIEW'
     let remote = o.remote
-    if ('failure' in p) {
+    if (!reply.ok) {
       if (remote) status = 'PENDING'
-      else if (p.failure === 'refused') status = 'ERROR'
-    } else if (
-      p.reference === o.reference &&
-      p.amount === o.amount &&
-      p.currency === 'COP' &&
-      (!remote || p.id === remote)
-    ) {
-      status = p.status
-      remote = p.id
+      else if (reply.error === 'refused') status = 'ERROR'
+    } else {
+      const p = reply.value
+      if (
+        p.reference === o.reference &&
+        p.amount === o.amount &&
+        p.currency === 'COP' &&
+        (!remote || p.id === remote)
+      ) {
+        status = p.status
+        remote = p.id
+      }
     }
     const checks = o.checks + 1
     if (status === 'PENDING' && checks > 16) status = 'REVIEW'
