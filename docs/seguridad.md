@@ -23,10 +23,17 @@ La protección de campos de entrega ante un número pegado por accidente es una 
 - Hay un único módulo JavaScript propio que ejecuta React, Redux, el formulario y la tokenización. No incluye analítica, reproductores, píxeles, etiquetas de marketing ni un SDK remoto. El único CSS compilado controla diseño, lectura y estados del formulario. Las dos tipografías se sirven desde el mismo origen.
 - El empaquetado rechaza cambios en el número esperado de scripts y estilos. Inserta atributos de integridad SHA-384 para que el navegador compruebe esos dos archivos. Un cambio intencional en ese inventario requiere revisión. Ver [script de compilación](../scripts/integrity.cjs) y [versiones de las dependencias](../pnpm-lock.yaml).
 - La política CSP limita los scripts al origen propio y las conexiones a la tienda y al origen de pruebas. Bloquea complementos, formularios nativos, marcos, scripts de atributos y cambios de URL base. Se aplican HTTPS, HSTS, protección de tipo de contenido y política de referencias. No se conservan respuestas de la API en la caché HTTP.
-- `pnpm run verify:live` consulta el documento publicado y sus dos recursos activos contra una compilación aprobada de la misma revisión. Solo lee esas tres rutas de la demo. Rechaza redirecciones y da error si cambian bytes o cabeceras comprobadas. Ejecutarlo con la rama recién compilada y verificar el resultado antes de compartir. Es una comprobación puntual, sin supervisión continua. Nunca aprobar una diferencia actualizando la línea base sin revisar su causa.
 - Las pruebas locales comprueban el contenido que sale hacia la API, el almacenamiento de la pestaña, campos ajenos al contrato, cabeceras y la entrega binaria de archivos. ESLint aporta análisis estático. Playwright aporta validación dinámica dirigida. Ninguno sustituye una evaluación completa.
 
-## Qué quedaría para operación real
+### Control de la versión publicada
+
+El [registro de la versión](../scripts/approved-page.json) contiene huellas SHA-256 del documento de la tienda, el módulo de pago, la hoja de estilos y la política de seguridad de contenido (CSP). El flujo de integración compara la compilación local con las huellas revisadas. Si cambia la pantalla, ejecutar `pnpm run build` y `node scripts/verify-live.cjs --manifest`. Revisar las diferencias de código, dependencias, cabeceras e inventario antes de modificar ese registro por pull request. Obtener la huella de la CSP de la política de despliegue revisada. Nunca usar la respuesta de la página pública para aprobarse a sí misma.
+
+Después del despliegue, `pnpm run verify:live` compara la compilación y la publicación. El [control independiente](../.github/workflows/integrity.yml) corre desde la rama principal todos los días a las 13:37 UTC y admite ejecución manual. Usa la referencia aprobada y solo tres GET, sin permisos de escritura, código descargado en ejecución, datos de compra ni consultas al proveedor. Rechaza redirecciones, cambios de contenido, cambios de política y cabeceras inesperadas. Se excluyen los metadatos de transporte enumerados en el [verificador](../scripts/verify-live.cjs).
+
+Si falla, revisar la ejecución en Actions, confirmar si hubo un despliegue autorizado y conservar la evidencia. Ante un cambio sin explicar, suspender la captura de datos, investigar y restaurar una versión verificada antes de reabrirla. Revisar la causa antes de aprobar una nueva referencia. La disponibilidad de los avisos depende de la [configuración de notificaciones](https://docs.github.com/en/actions/concepts/workflows-and-actions/notifications-for-workflow-runs). [GitHub puede suspender la programación](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule) tras 60 días sin actividad en un repositorio público. Al retirar la demo, desactivar este flujo.
+
+Es una comprobación externa del contenido recibido. No observa todas las sesiones, el DOM tras ejecutar el código, las extensiones ni las respuestas de terceros. Para un comercio se debe comprobar también la entrega de alertas a una persona responsable y detectar si deja de ejecutarse el control.
 
 ## Decisiones de la demo
 
@@ -34,6 +41,8 @@ Los grupos de registros usan el cifrado del servicio y la tabla usa la clave adm
 
 El contenedor de pruebas se ejecuta una vez y termina con el resultado de la suite. Se comprueba el arranque de la base y del servidor antes de los recorridos. Por eso no se define una sonda Docker periódica de salud. Los avisos bajos permanecen visibles en el análisis local.
 
-Antes de aceptar dinero habría que acordar el alcance con el adquirente, considerar campos alojados por el proveedor, mantener inventario y autorización de scripts por cambio, separar permisos de aprobación y despliegue, automatizar comprobaciones independientes del contenido que recibe el navegador con alertas y respuesta a incidentes, y validar retención, protección de datos, registros, controles de acceso y revisiones periódicas. No se declara conformidad ni certificación.
+## Qué quedaría para operación real
+
+Antes de aceptar dinero habría que acordar el alcance con el adquirente, considerar campos alojados por el proveedor, mantener inventario y autorización de scripts por cambio, separar permisos de aprobación y despliegue, ampliar la supervisión a la página en ejecución y probar la respuesta ante incidentes, y validar retención, protección de datos, registros, controles de acceso y revisiones periódicas. No se declara conformidad ni certificación.
 
 Referencias del PCI Security Standards Council sobre [seguridad de páginas de pago](https://blog.pcisecuritystandards.org/new-information-supplement-payment-page-security-and-preventing-e-skimming) y [códigos de verificación](https://www.pcisecuritystandards.org/faqs/are-merchants-allowed-to-request-card-verification-codes-values-from-cardholders/).
