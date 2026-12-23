@@ -28,6 +28,12 @@ function Sheet({
       ref={ref}
       aria-labelledby="heading"
       className={step}
+      closedby={close ? 'closerequest' : 'none'}
+      onClose={({ currentTarget }) => {
+        if (!currentTarget.isConnected || currentTarget.open) return
+        if (step === 'status') currentTarget.showModal()
+        else close?.()
+      }}
       onCancel={(e) => {
         e.preventDefault()
         close?.()
@@ -287,7 +293,7 @@ function Shop() {
             <>
               <button
                 className="cta"
-                disabled={!p.stock}
+                disabled={!p.stock || step !== 'shop'}
                 onClick={() => {
                   setError('')
                   dispatch(enter('form'))

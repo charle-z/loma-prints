@@ -80,10 +80,8 @@ const english = new Map<string, string>([
   ['Consultando…', 'Checking…'],
   ['Consultar estado', 'Check status'],
   ['Volver a la tienda', 'Back to the shop'],
-  [
-    'No cargaron los documentos. Cierra y vuelve a abrir el formulario.',
-    'We couldn’t load the terms. Close and reopen the form.',
-  ],
+  ['No cargaron los documentos.', 'We couldn’t load the terms.'],
+  ['Volver a cargar los documentos', 'Retry loading the terms'],
   ['Revisa los datos de entrega.', 'Check the shipping details.'],
   [
     'No pudimos validar la tarjeta. Verifica los datos de prueba y vuelve a intentar.',
