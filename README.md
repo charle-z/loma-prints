@@ -16,7 +16,7 @@ Se vende un afiche por pedido. La tienda muestra las unidades disponibles y calc
 4. Confirma el pago una sola vez. La aplicación reserva una unidad, registra el intento como pendiente y solicita el cobro de prueba. Si tarda, consulta el estado con la misma referencia.
 5. Revisa el resultado y vuelve a la tienda. Una aprobación asigna una entrega. Un rechazo definitivo devuelve la unidad al inventario.
 
-El número de tarjeta y el código de seguridad permanecen en campos de contraseña. El formulario borra los datos de tarjeta tras cinco minutos sin ediciones.
+El número se muestra en grupos de cuatro mientras escribes. Al salir del campo solo se ven los últimos cuatro dígitos de un número completo. Si faltan dígitos, se oculta todo el número. El código de seguridad permanece oculto. Tras cinco minutos sin cambios en el formulario se borran los datos de la tarjeta.
 
 La pestaña conserva el afiche elegido. Al recargar antes de confirmar se recuperan las cuotas, el borrador de entrega y el paso alcanzado durante 15 minutos. Si se recupera el resumen, el botón de pago queda sustituido por **Ingresar tarjeta**. Vuelve a escribir la tarjeta y revisa las autorizaciones antes de confirmar. Después de confirmar se guarda únicamente la selección y la clave aleatoria de recuperación en la pestaña. Si se pierde la respuesta, consultar el estado evita volver a cobrar. Cerrar la pestaña puede perder esa clave. Si la operación requiere revisión manual, se puede consultar el catálogo sin perder la referencia. El botón de compra se sustituye por «Ver estado del pago» mientras ese intento sigue en revisión en la pestaña.
 
@@ -56,7 +56,7 @@ Jest mide por separado el backend y el frontend, incluido el código compartido 
 | Área     | Casos | Sentencias |   Ramas | Funciones |  Líneas |
 | -------- | ----: | ---------: | ------: | --------: | ------: |
 | API      |    34 |    92,77 % | 85,46 % |   95,08 % | 93,56 % |
-| Interfaz |    28 |    93,53 % | 88,76 % |   94,44 % | 95,58 % |
+| Interfaz |    28 |    93,00 % | 87,01 % |   93,61 % | 95,32 % |
 
 Los 17 casos de `npm run test:integration` verifican el contrato HTTP y las escrituras en DynamoDB Local. Cubren, entre otros, dos compradores que disputan el último afiche, una clave repetida, la entrega tras aprobación y la devolución del inventario tras rechazo. Fuerzan una segunda confirmación mientras la primera espera a la pasarela y comprueban que una respuesta tardía no revierta una aprobación. También simulan una caída antes de solicitar el cobro y la pérdida de la respuesta del almacén antes y después de guardar una aprobación. Se ejecutan después de medir cobertura y sus líneas no suman en la tabla.
 
