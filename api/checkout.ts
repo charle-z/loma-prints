@@ -129,12 +129,16 @@ export class CheckoutService {
       const request = recovery.safeParse(options)
       if (!request.success) return fail('INVALID')
       if (request.data.closeIfMissing) await this.store.closeIfMissing(attemptId)
-      return andThen(await this.refresh(attemptId), receipt)
+      return andThen(await this.refresh(attemptId, true), receipt)
     })
   }
-  async refresh(attemptId: string) {
+  async refresh(attemptId: string, allowLateCheck = false) {
     return andThen(await this.store.read(attemptId), async (order) => {
-      if (order.status !== 'PENDING' || !order.due || order.due > Date.now())
+      const now = Date.now()
+      if (allowLateCheck && order.status === 'REVIEW' && order.pollLimitReached && order.remote) {
+        if (!order.modified || now - order.modified < 60000) return success(order)
+        if (!(await this.store.claimReview(order, now))) return this.store.read(attemptId)
+      } else if (order.status !== 'PENDING' || !order.due || order.due > now)
         return success(order)
       const reply = order.remote ? await this.payments.lookup(order.remote) : fail('unconfirmed')
       return success(await this.apply(order, reply))
@@ -144,6 +148,7 @@ export class CheckoutService {
     const checked = await matchPayment(order, reply)
     const remote = checked.ok ? checked.value.id : order.remote
     const observed = checked.ok ? checked.value.status : recover(order, checked.error)
+    if (order.status === 'REVIEW' && observed === 'PENDING') return order
     const checks = order.checks + 1
     const pollLimitReached = observed === 'PENDING' && checks > 16
     const status = pollLimitReached ? 'REVIEW' : observed
@@ -185,13 +190,16 @@ export class CheckoutService {
       })
     }
   }
-  async reconcile() {
+  async reconcile(remainingMs?: () => number) {
     const now = Date.now()
     const batch = await this.store.due(now)
     if (!batch.length) return
     let failed = 0
     let notDeferred = 0
+    let processed = 0
     for (const { attemptId, due } of batch) {
+      if (remainingMs && remainingMs() < 8000) break
+      processed++
       try {
         await this.refresh(attemptId)
       } catch {
@@ -208,6 +216,7 @@ export class CheckoutService {
     const summary = JSON.stringify({
       event: failed || late ? 'reconcile_attention' : 'reconcile',
       selected: batch.length,
+      ...(processed < batch.length ? { skipped: batch.length - processed } : {}),
       failed,
       notDeferred,
       late,

@@ -100,7 +100,7 @@ const checkoutFields = new Set([
   'currency',
   'signature',
 ])
-async function rejectedBeforeCharge(response: Response) {
+async function rejectedBeforeCharge(response: Response, start: number) {
   const { error, data } = await response.json()
   if (data != null) return false
   if (response.status === 401) return error?.type === 'INVALID_ACCESS_TOKEN'
@@ -108,6 +108,7 @@ async function rejectedBeforeCharge(response: Response) {
   const messages = invalidFields.safeParse(error.messages)
   if (!messages.success) return false
   const fields = Object.keys(messages.data)
+  if (fields.includes('signature')) logGatewayFailure(undefined, 'charge', start, response.status)
   return fields.length > 0 && fields.every((field) => checkoutFields.has(field))
 }
 export class Sandbox implements Payments {
@@ -150,8 +151,10 @@ export class Sandbox implements Payments {
         JSON.stringify({ event: 'gateway', ms: Date.now() - start, http: response.status }),
       )
       if (!response.ok) {
+        if (response.status === 401)
+          logGatewayFailure(undefined, body ? 'charge' : 'lookup', start, response.status)
         if (body && [401, 422].includes(response.status)) {
-          return fail((await rejectedBeforeCharge(response)) ? 'refused' : 'unconfirmed')
+          return fail((await rejectedBeforeCharge(response, start)) ? 'refused' : 'unconfirmed')
         }
         await response.body?.cancel()
         return fail('unconfirmed')

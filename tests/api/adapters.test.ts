@@ -31,6 +31,30 @@ beforeEach(() => {
   mockDb()
 })
 afterEach(() => jest.restoreAllMocks())
+it('distinguishes another late lookup from a failed claim', async () => {
+  const order: Order = {
+    attemptId: 'late',
+    product: 'rio',
+    amount: 500,
+    fingerprint: 'f',
+    checks: 17,
+    reference: 'r',
+    status: 'REVIEW',
+    remote: 'original',
+    pollLimitReached: true,
+    modified: 1,
+  }
+  const send = mockDb()
+  send.mockImplementationOnce(async () => {
+    throw conditional('ConditionalCheckFailedException')
+  })
+  expect(await dbStore.claimReview(order, 70000)).toBe(false)
+  send.mockImplementationOnce(async () => {
+    throw Error('store down')
+  })
+  await expect(dbStore.claimReview(order, 70000)).rejects.toThrow('store down')
+  expect(await dbStore.claimReview(order, 70000)).toBe(true)
+})
 it('distinguishes key service failures without logging supplied data', async () => {
   const pem = '-----BEGIN PUBLIC KEY----- YWJj -----END PUBLIC KEY-----'
   const request = jest
@@ -103,6 +127,7 @@ it('releases only explicit pre-charge refusals, never a lookup or a duplicate re
   for (const [status, body, failure] of [
     [401, auth, 'refused'],
     [401, {}, 'unconfirmed'],
+    [422, invalid({ signature: ['private detail'] }), 'refused'],
     [422, invalid(email), 'refused'],
     [422, invalid({ ...email, reference: ['duplicate'] }), 'unconfirmed'],
     [422, invalid({}), 'unconfirmed'],
@@ -115,6 +140,16 @@ it('releases only explicit pre-charge refusals, never a lookup or a duplicate re
   }
   send.mockResolvedValueOnce(Response.json(auth, { status: 401 }))
   expect(await gateway.lookup('remote')).toEqual({ ok: false, error: 'unconfirmed' })
+  const warnings = jest.mocked(console.warn).mock.calls.map(([line]) => JSON.parse(line))
+  expect(warnings).toEqual(
+    [401, 401, 422, 401].map((http, index) => ({
+      event: 'gateway_error',
+      kind: 'http',
+      http,
+      operation: index === 3 ? 'lookup' : 'charge',
+      ms: expect.any(Number),
+    })),
+  )
 })
 it('signs requests, bounds failures, and never automatically retries a charge', async () => {
   expect(() => credentials({})).toThrow()

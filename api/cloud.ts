@@ -30,13 +30,17 @@ async function initialize() {
   return { api, service }
 }
 let cached: ReturnType<typeof initialize> | undefined
-export async function handler(event: { task?: string }, context: unknown) {
+export async function handler(
+  event: { task?: string },
+  context: { getRemainingTimeInMillis?: () => number },
+) {
   if (event.task === 'seed') return seed()
   cached ??= initialize().catch((e) => {
     cached = undefined
     throw e
   })
   const { api, service } = await cached
-  if (event.task === 'reconcile') return service.reconcile()
+  if (event.task === 'reconcile')
+    return service.reconcile(context.getRemainingTimeInMillis?.bind(context))
   return api(event, context, () => undefined)
 }

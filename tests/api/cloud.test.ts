@@ -31,6 +31,10 @@ it('loads sandbox config once and only allows internal seed and schedule events'
   }))
   await handler({ task: 'seed' }, {})
   await handler({ task: 'reconcile' }, {})
+  jest.spyOn(db, 'send').mockImplementationOnce(async () => {
+    throw Error('queue unavailable')
+  })
+  await expect(handler({ task: 'reconcile' }, {})).rejects.toThrow('queue unavailable')
   const r = await handler({ ...event, task: undefined }, {})
   expect(r.statusCode).toBe(200)
   expect(r.body).toContain('pub_stagtest_sample')
