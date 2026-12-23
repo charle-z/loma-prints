@@ -15,6 +15,7 @@ import { draft, remember, StateView } from './store'
 import { useLocale } from './language'
 import { field, useCardInput } from './useCardInput'
 const get = (f: HTMLFormElement, k: string) => field(f, k).value.trim()
+const expiry = (value: string) => value.replace(/^(\d\d)(\d)/, '$1/$2')
 function shipping(f: HTMLFormElement): Shipping {
   return {
     name: get(f, 'name'),
@@ -73,7 +74,7 @@ export function Fields({ product, gateway, review, expired }: Props) {
     e.preventDefault()
     if (!terms || busy || expired()) return
     const f = e.currentTarget
-    const [exp_month, exp_year] = get(f, 'date').split('/')
+    const [exp_month, exp_year] = expiry(get(f, 'date')).split('/')
     const card = {
       number: cardNumber(f),
       card_holder: get(f, 'holder'),
@@ -197,17 +198,19 @@ export function Fields({ product, gateway, review, expired }: Props) {
               name="date"
               {...invalid('date')}
               required
-              pattern="[0-9]{2}/[0-9]{2}"
+              pattern="[0-9]{2}/?[0-9]{2}"
               placeholder={t('MM/AA')}
               maxLength={5}
               autoComplete="off"
               inputMode="numeric"
+              onBlur={({ currentTarget }) => {
+                currentTarget.value = expiry(currentTarget.value)
+              }}
               onChange={(e) => {
                 if (e.target.selectionStart !== e.target.value.length) return
-                e.target.value = e.target.value
-                  .replace(/^(\d)\//, '0$1/')
-                  .replace(/\D/g, '')
-                  .replace(/^(\d\d)(\d)/, '$1/$2')
+                e.target.value = expiry(
+                  e.target.value.replace(/^(\d)\//, '0$1/').replace(/\D/g, ''),
+                )
               }}
             />
           </label>
