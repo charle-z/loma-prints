@@ -38,10 +38,10 @@ Las pruebas usan una base en memoria y simulan la pasarela. No requieren credenc
 
 | Área     | Casos | Sentencias |   Ramas | Funciones |  Líneas |
 | -------- | ----: | ---------: | ------: | --------: | ------: |
-| API      |    40 |    91,72 % | 85,99 % |   90,90 % | 92,41 % |
-| Interfaz |    42 |    94,85 % | 91,72 % |   95,45 % | 96,51 % |
+| API      |    42 |    91,03 % | 83,50 % |   91,01 % | 92,26 % |
+| Interfaz |    45 |    95,04 % | 92,13 % |   95,45 % | 96,72 % |
 
-Pasaron 82 pruebas unitarias, 26 de integración y 21 de navegador en Chromium, Firefox y WebKit. El benchmark también comprueba que cuatro envíos con la misma clave generen un solo cobro y que, si cuatro compradores piden la última unidad, solo uno la obtenga.
+Pasaron 87 pruebas unitarias, 31 de integración y 21 de navegador en Chromium, Firefox y WebKit. El benchmark también comprueba que cuatro envíos con la misma clave generen un solo cobro y que, si cuatro compradores piden la última unidad, solo uno la obtenga.
 
 Si falla el primer guardado de una respuesta confirmada, se reintenta solo la escritura, incluso si la pasarela rechazó la solicitud antes de cobrar. DynamoDB comprueba el estado y la versión para evitar una segunda entrega o una doble devolución de inventario. Si el guardado vuelve a fallar, queda una alerta con la referencia.
 
