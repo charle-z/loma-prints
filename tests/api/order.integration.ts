@@ -62,7 +62,13 @@ it('exposes the catalog without secrets and checks invalid requests', async () =
   }
   expect(total(res.body.products[0])).toBe(5200000)
   expect(res.headers['cache-control']).toBe('no-store')
-  await api.post('/api/transactions').send(input).expect(400)
+  await api.post('/api/transactions').send(input).expect(400, { code: 'INVALID_KEY' })
+  await api
+    .post('/api/transactions')
+    .set('Idempotency-Key', randomUUID())
+    .send({ ...input, customer: { ...input.customer, city: 'A' } })
+    .expect(400, { code: 'INVALID' })
+  expect(provider.charge).not.toHaveBeenCalled()
   await api.post('/api/transactions/status').set('Idempotency-Key', randomUUID()).expect(404)
   await api.post('/api/transactions/status').expect(400)
   await api.get('/api/fulfillment').expect(400)

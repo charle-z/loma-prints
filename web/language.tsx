@@ -82,7 +82,22 @@ const english = new Map<string, string>([
   ['Volver a la tienda', 'Back to the shop'],
   ['No cargaron los documentos.', 'We couldn’t load the terms.'],
   ['Volver a cargar los documentos', 'Retry loading the terms'],
-  ['Revisa los datos de entrega.', 'Check the shipping details.'],
+  [
+    'Revisa el nombre. Escribe al menos dos caracteres.',
+    'Check the name. Enter at least two characters.',
+  ],
+  [
+    'Revisa la ciudad. Escribe al menos dos caracteres.',
+    'Check the city. Enter at least two characters.',
+  ],
+  [
+    'Revisa la dirección de entrega. Usa al menos dos caracteres y evita números de tarjeta.',
+    'Check the shipping address. Use at least two characters and leave out card numbers.',
+  ],
+  [
+    'No se pudo conectar con la pasarela. No se creó ningún pedido. Verifica tu conexión y vuelve a ingresar la tarjeta de prueba.',
+    'We couldn’t reach the payment service. No order was created. Check your connection and re-enter the test card.',
+  ],
   [
     'No pudimos validar la tarjeta. Verifica los datos de prueba y vuelve a intentar.',
     'We couldn’t verify this card. Check the test details and try again.',

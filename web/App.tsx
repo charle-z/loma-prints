@@ -229,7 +229,7 @@ function Shop() {
     try {
       dispatch(status(await transact(id, order)))
     } catch (e) {
-      if (e instanceof ApiError && e.code === 'INVALID')
+      if (e instanceof ApiError && ['INVALID', 'INVALID_KEY'].includes(e.code))
         home('Revisa los datos de la compra antes de volver a intentar.')
       else if (e instanceof ApiError && ['SOLD_OUT', 'CHANGED'].includes(e.code))
         home('Cambió la disponibilidad o el precio. Revisa el producto antes de continuar.')

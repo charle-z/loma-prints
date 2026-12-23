@@ -1,7 +1,15 @@
 import { useState, useEffect, FormEvent } from 'react'
 import { useSelector } from 'react-redux'
-import { regexes } from 'zod/v4/core'
-import { Checkout, Product, Shipping, total, money, looksLikeCard } from '../shared/checkout'
+import {
+  Checkout,
+  Product,
+  Shipping,
+  total,
+  money,
+  looksLikeCard,
+  validEmail,
+  validShippingText,
+} from '../shared/checkout'
 import { type Gateway, policies, tokenize, validate } from './client'
 import { draft, remember, StateView } from './store'
 import { useLocale } from './language'
@@ -14,6 +22,12 @@ function shipping(f: HTMLFormElement): Shipping {
     city: get(f, 'city'),
     address: get(f, 'address'),
   }
+}
+const shippingErrors = {
+  name: 'Revisa el nombre. Escribe al menos dos caracteres.',
+  city: 'Revisa la ciudad. Escribe al menos dos caracteres.',
+  address:
+    'Revisa la dirección de entrega. Usa al menos dos caracteres y evita números de tarjeta.',
 }
 type Props = {
   product: Product
@@ -74,7 +88,7 @@ export function Fields({ product, gateway, review, expired }: Props) {
       return
     }
     const person = shipping(f)
-    if (!regexes.email.test(person.email)) {
+    if (!validEmail(person.email)) {
       show({
         field: 'email',
         message: 'Revisa el correo. Usa un formato como nombre@ejemplo.com.',
@@ -82,8 +96,10 @@ export function Fields({ product, gateway, review, expired }: Props) {
       field(f, 'email').focus()
       return
     }
-    if (Object.values(person).some((x) => x.length < 3 || /[<>]/.test(x) || looksLikeCard(x))) {
-      show('Revisa los datos de entrega.')
+    for (const [name, message] of Object.entries(shippingErrors)) {
+      if (validShippingText(get(f, name))) continue
+      show({ field: name, message })
+      field(f, name).focus()
       return
     }
     setBusy(true)
@@ -104,8 +120,15 @@ export function Fields({ product, gateway, review, expired }: Props) {
         acceptance: terms[0].acceptance_token,
         personal: terms[1].acceptance_token,
       })
-    } catch {
-      show('No pudimos validar la tarjeta. Verifica los datos de prueba y vuelve a intentar.')
+    } catch (e) {
+      const disconnected =
+        e instanceof TypeError ||
+        (e instanceof Error && ['TimeoutError', 'AbortError'].includes(e.name))
+      show(
+        disconnected
+          ? 'No se pudo conectar con la pasarela. No se creó ningún pedido. Verifica tu conexión y vuelve a ingresar la tarjeta de prueba.'
+          : 'No pudimos validar la tarjeta. Verifica los datos de prueba y vuelve a intentar.',
+      )
     } finally {
       setBusy(false)
     }
@@ -229,11 +252,13 @@ export function Fields({ product, gateway, review, expired }: Props) {
           <input
             required
             autoComplete="name"
+            {...invalid('name')}
             name="name"
             maxLength={90}
             defaultValue={customer.name}
           />
         </label>
+        {feedback('name')}
         <label>
           {t('Correo electrónico')}
           <input
@@ -252,21 +277,25 @@ export function Fields({ product, gateway, review, expired }: Props) {
           <input
             required
             autoComplete="address-level2"
+            {...invalid('city')}
             name="city"
             maxLength={90}
             defaultValue={customer.city}
           />
         </label>
+        {feedback('city')}
         <label>
           {t('Dirección de entrega')}
           <input
             required
             autoComplete="street-address"
+            {...invalid('address')}
             name="address"
             maxLength={90}
             defaultValue={customer.address}
           />
         </label>
+        {feedback('address')}
         {terms === null && (
           <div role="alert">
             <p>{t('No cargaron los documentos.')}</p>

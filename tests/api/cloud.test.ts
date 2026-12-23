@@ -48,7 +48,7 @@ it('loads sandbox config once and only allows internal seed and schedule events'
     }
     const invalid = await handler(request, {})
     expect(invalid.statusCode).toBe(400)
-    expect(JSON.parse(invalid.body)).toEqual({ code: 'INVALID' })
+    expect(JSON.parse(invalid.body)).toEqual({ code: 'INVALID_KEY' })
   }
   expect(get).toHaveBeenCalledTimes(4)
   expect(get.mock.calls[3][0].input).toMatchObject({ WithDecryption: true })

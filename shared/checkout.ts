@@ -1,3 +1,4 @@
+import { regexes } from 'zod/v4/core'
 export const posters = [
   {
     id: 'colina',
@@ -42,6 +43,10 @@ export type Checkout = {
   personal: string
 }
 export const looksLikeCard = (text: string) => /\d{13,}/.test(text.replace(/[\s.()-]/g, ''))
+export const validEmail = (s: string) =>
+  s.length <= 150 && regexes.email.test(s) && !looksLikeCard(s)
+export const validShippingText = (s: string) =>
+  s.length >= 2 && s.length <= 90 && !/[<>\r\n]/.test(s) && !looksLikeCard(s)
 export const path = '/api/transactions'
 export const money = (cents: number, en = false) =>
   '$' + (cents / 100).toLocaleString(en ? 'en-US' : 'es-CO')
