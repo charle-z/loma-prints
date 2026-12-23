@@ -1,3 +1,5 @@
+import { randomInt } from 'node:crypto'
+import { setTimeout as delay } from 'node:timers/promises'
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb'
 import {
   DynamoDBDocumentClient,
@@ -23,12 +25,27 @@ export const db = DynamoDBDocumentClient.from(client, {
   marshallOptions: { removeUndefinedValues: true },
 })
 const row = (pk: string, sk = 'payment') => ({ pk, sk })
-const cancelled = (e: unknown) =>
+const reasons = (e: unknown): string[] =>
   e instanceof Error &&
   e.name === 'TransactionCanceledException' &&
   'CancellationReasons' in e &&
-  Array.isArray(e.CancellationReasons) &&
-  e.CancellationReasons.some((r) => r.Code === 'ConditionalCheckFailed')
+  Array.isArray(e.CancellationReasons)
+    ? e.CancellationReasons.map((r) => r.Code).filter((code) => code !== 'None')
+    : []
+
+async function write(command: TransactWriteCommand) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await db.send(command)
+      return
+    } catch (error) {
+      const codes = reasons(error)
+      if (attempt >= 2 || !codes.length || codes.some((code) => code !== 'TransactionConflict'))
+        throw error
+      await delay(randomInt(10, 40) * 2 ** attempt)
+    }
+  }
+}
 const conditionFailed = (e: unknown) =>
   e instanceof Error && e.name === 'ConditionalCheckFailedException'
 const ttl = () => Math.floor(Date.now() / 1000) + 86400 * 7
@@ -111,7 +128,7 @@ export class Inventory implements Store {
     const { attemptId, ...order } = o
     const expires = ttl()
     try {
-      await db.send(
+      await write(
         new TransactWriteCommand({
           TransactItems: [
             {
@@ -151,7 +168,7 @@ export class Inventory implements Store {
       )
       return true
     } catch (e) {
-      if (cancelled(e)) return false
+      if (reasons(e).includes('ConditionalCheckFailed')) return false
       throw e
     }
   }
@@ -167,7 +184,7 @@ export class Inventory implements Store {
       ':now': Date.now(),
     }
     try {
-      await db.send(
+      await write(
         new TransactWriteCommand({
           TransactItems: [
             {
@@ -220,7 +237,7 @@ export class Inventory implements Store {
       )
       return n
     } catch (e) {
-      if (cancelled(e)) {
+      if (reasons(e).includes('ConditionalCheckFailed')) {
         const winner = await this.read(o.attemptId)
         if (winner && winner !== 'CLOSED') return winner
       }

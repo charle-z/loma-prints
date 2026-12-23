@@ -18,6 +18,9 @@ const conditional = (name: string) => Object.assign(Error(name), { name })
 const conflict = Object.assign(conditional('TransactionCanceledException'), {
   CancellationReasons: [{ Code: 'ConditionalCheckFailed' }],
 })
+const contention = Object.assign(conditional('TransactionCanceledException'), {
+  CancellationReasons: [{ Code: 'None' }, { Code: 'TransactionConflict' }],
+})
 beforeEach(() => {
   jest.spyOn(console, 'info').mockImplementation(() => {})
   jest.spyOn(console, 'warn').mockImplementation(() => {})
@@ -158,6 +161,28 @@ it('reserves the order and customer together before charging and only assigns ap
   expect(send.mock.calls[2][0].input).toMatchObject({
     TransactItems: [{ Update: {} }, { Put: { Item: { state: 'ASSIGNED' } } }],
   })
+})
+it('retries a contested reservation and release without repeating the charge', async () => {
+  const send = mockDb()
+    .mockImplementationOnce(async () => ({ Items: [print] }))
+    .mockImplementationOnce(() => Promise.reject(contention))
+    .mockImplementationOnce(async () => ({}))
+    .mockImplementationOnce(() => Promise.reject(contention))
+  provider.charge.mockImplementationOnce(async (o) => payment(o, 'DECLINED'))
+  const result = await service.pay(randomUUID(), input)
+  expect(result).toMatchObject({ value: { status: 'DECLINED' } })
+  expect(provider.charge).toHaveBeenCalledTimes(1)
+  expect(send).toHaveBeenCalledTimes(5)
+  expect(send.mock.calls[1][0].input).toEqual(send.mock.calls[2][0].input)
+  expect(send.mock.calls[3][0].input).toEqual(send.mock.calls[4][0].input)
+})
+it('bounds stock retries and never charges without a reservation', async () => {
+  const send = mockDb()
+    .mockImplementationOnce(async () => ({ Items: [print] }))
+    .mockImplementation(() => Promise.reject(contention))
+  await expect(service.pay(randomUUID(), input)).rejects.toBe(contention)
+  expect(send).toHaveBeenCalledTimes(4)
+  expect(provider.charge).not.toHaveBeenCalled()
 })
 it('returns the original receipt even when the catalog changes and refuses a different intent', async () => {
   const send = mockDb()
