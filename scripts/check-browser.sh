@@ -2,7 +2,7 @@ set -euo pipefail
 test "$(id -u)" -ne 0
 test "$(node -p "require('playwright-core/package.json').version")" = '1.66.1'
 work="$(mktemp -d)"
-mkdir "$work/suite"
+mkdir -p "$work/suite/.local"
 docker build --tag loma-check - < scripts/Browser.Dockerfile
 docker image inspect --format 'Image size (bytes) {{.Size}}' loma-check
 
