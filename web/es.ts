@@ -41,7 +41,8 @@ export const spanish = {
   enterCard: 'Ingresar tarjeta',
   edit: 'Cambiar datos',
   reference: 'Referencia',
-  manualReview: 'Guarda la referencia. Este pago requiere revisión manual. Evita repetirlo.',
+  manualReview:
+    'Guarda la referencia y consulta de nuevo en un minuto. Si el estado no cambia, el pago requiere revisión manual. No vuelvas a pagar.',
   waiting: 'Conservamos tu intento. No vuelvas a pagar mientras lo verificamos.',
   reserved: 'Tu afiche quedó reservado. La entrega es de prueba.',
   released: 'Liberamos tu reserva. Puedes consultar la disponibilidad en la tienda.',
@@ -59,6 +60,8 @@ export const spanish = {
   connectionFailed:
     'No se pudo conectar con la pasarela. No se creó ningún pedido. Verifica tu conexión y vuelve a ingresar la tarjeta de prueba.',
   tokenFailed: 'No pudimos validar la tarjeta. Verifica los datos de prueba y vuelve a intentar.',
+  serviceUnavailable:
+    'El servicio de pagos no está disponible. No se creó ningún pedido. Inténtalo más tarde.',
   paymentAndShipping: 'Pago y envío',
   testHint:
     'Usa los números de ejemplo y una dirección ficticia. Tienes 15 minutos para completar el formulario.',

@@ -444,6 +444,20 @@ it('distinguishes network interruption before tokenization from a rejected card'
   expect(screen.getByDisplayValue('Cali')).toBeVisible()
   expect(gateway).not.toHaveBeenCalled()
 })
+it.each([422, 429, 503])(
+  'explains tokenization HTTP %i before creating an order',
+  async (code) => {
+    await form()
+    fields()
+    fetcher.mockResolvedValueOnce(reply({}, code))
+    await click('Revisar compra')
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      code === 422 ? 'validar la tarjeta' : 'El servicio de pagos no está disponible',
+    )
+    expect(screen.getByLabelText(/Número de tarjeta/)).toHaveValue('')
+    expect(gateway).not.toHaveBeenCalled()
+  },
+)
 it('keeps the form after a tokenization error', async () => {
   await form()
   fields()

@@ -46,7 +46,8 @@ export const english = {
   enterCard: 'Enter card details',
   edit: 'Edit details',
   reference: 'Reference',
-  manualReview: 'Save your reference. This payment needs a manual check. Please don’t pay again.',
+  manualReview:
+    'Save your reference and check again in a minute. If the status stays the same, the payment needs a manual check. Please don’t pay again.',
   waiting: 'We saved your payment attempt. Please don’t pay again while we check it.',
   reserved: 'Your print is reserved. This is a simulated delivery.',
   released: 'We released your reservation. Check the shop for current availability.',
@@ -64,6 +65,8 @@ export const english = {
   connectionFailed:
     'We couldn’t reach the payment service. No order was created. Check your connection and re-enter the test card.',
   tokenFailed: 'We couldn’t verify this card. Check the test details and try again.',
+  serviceUnavailable:
+    'The payment service is unavailable. No order was placed. Please try again later.',
   paymentAndShipping: 'Payment and shipping',
   testHint:
     'Use a test card and a fictional address in Colombia. You have 15 minutes to fill out the form.',
