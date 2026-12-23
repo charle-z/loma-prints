@@ -198,7 +198,7 @@ h2 {
   text-wrap: balance;
 }
 h1 {
-  max-width: calc(100% - 99px);
+  max-width: calc(100% - 110px);
 }
 h2 {
   font-size: clamp(29px, 4vw, 38px);
@@ -215,7 +215,7 @@ h2 {
   position: absolute;
   top: 12px;
   right: var(--pad);
-  font-size: 13px;
+  font-size: 15px;
 }
 dl {
   margin: 10px 0;
@@ -501,7 +501,6 @@ input::placeholder {
   }
   .stock {
     position: static;
-    font-size: 15px;
     margin-top: 10px;
   }
   .spec,
