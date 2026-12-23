@@ -8,6 +8,10 @@ Parameters:
   AlertEmail:
     Type: String
     NoEcho: true
+  OperationsContactArn:
+    Type: String
+    NoEcho: true
+    AllowedPattern: 'arn:aws:notifications-contacts::[0-9]{12}:emailcontact/[a-z0-9]{27}'
   ConfigPath:
     Type: String
     Default: /loma-prints/sandbox
@@ -130,15 +134,10 @@ Resources:
       EventType: CloudWatch Alarm State Change
       EventPattern: !Sub >-
         {"detail":{"alarmName":["${ServerErrors}","${SlowResponse}","${PaymentAttention}"],"state":{"value":["ALARM"]}}}
-  OperationsEmail:
-    Type: AWS::NotificationsContacts::EmailContact
-    Properties:
-      Name: !Sub '${AWS::StackName}-shop'
-      EmailAddress: !Ref AlertEmail
   OperationsChannel:
     Type: AWS::Notifications::ChannelAssociation
     Properties:
-      Arn: !Ref OperationsEmail
+      Arn: !Ref OperationsContactArn
       NotificationConfigurationArn: !Ref Operations
   ServerErrors:
     Type: AWS::CloudWatch::Alarm
