@@ -1,4 +1,12 @@
-import { path, Checkout, Product, Receipt } from '../shared/checkout'
+import type { Message } from './es'
+import {
+  path,
+  statuses,
+  posters,
+  type Checkout,
+  type Product,
+  type Receipt,
+} from '../shared/checkout'
 export class ApiError extends Error {
   constructor(readonly code: string) {
     super(code)
@@ -20,12 +28,24 @@ async function json<T>(url: string, init?: RequestInit): Promise<T> {
 }
 export type Gateway = { publicKey: string; baseURL: string }
 export const catalog = () => json<Gateway & { products: Product[] }>('/api/products')
-export const transact = (key: string, body: Checkout | { closeIfMissing?: true } = {}) =>
-  json<Receipt>(path + ('token' in body ? '' : '/status'), {
+export async function transact(key: string, body: Checkout | { closeIfMissing?: true } = {}) {
+  const receipt = await json<Receipt>(path + ('token' in body ? '' : '/status'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
     body: JSON.stringify(body),
   })
+  if (
+    !statuses.includes(receipt.status) ||
+    !Number.isSafeInteger(receipt.amount) ||
+    receipt.amount <= 0 ||
+    typeof receipt.reference !== 'string' ||
+    !receipt.reference.trim() ||
+    !posters.some(({ id }) => receipt.product === id) ||
+    ('token' in body && (body.product !== receipt.product || body.quoted !== receipt.amount))
+  )
+    throw Error('INVALID_RECEIPT')
+  return receipt
+}
 type Policy = { acceptance_token: string; permalink: string }
 export async function policies({ publicKey, baseURL }: Gateway) {
   const { data } = await json<{
@@ -58,25 +78,23 @@ export function brand(n: string) {
   if (/^5[1-5]/.test(n) || (bin >= 2221 && bin <= 2720)) return 'Mastercard'
   return ''
 }
-export function validate(card: Card, now = new Date()) {
+export function validate(card: Card, now = new Date()): '' | { field: string; message: Message } {
   const digits = card.number
   const checksum = [...digits].reduce((s, d, i) => {
     const n = Number(d) * (i % 2 ? 1 : 2)
     return s + (n > 9 ? n - 9 : n)
   }, 0)
   if (!brand(digits) || digits.length !== 16 || checksum % 10 !== 0 || !/^\d+$/.test(digits))
-    return { field: 'card', message: 'Revisa el número de la tarjeta.' }
+    return { field: 'card', message: 'invalidCard' }
   if (!['4242424242424242', '4111111111111111'].includes(digits))
-    return { field: 'card', message: 'Para probar el pago, usa una de las dos Visa de ejemplo.' }
+    return { field: 'card', message: 'useTestVisa' }
   if (
     !/^(0[1-9]|1[0-2])$/.test(card.exp_month) ||
     !/^\d{2}$/.test(card.exp_year) ||
     new Date(2000 + Number(card.exp_year), Number(card.exp_month), 1) <= now
   )
-    return { field: 'date', message: 'Revisa la fecha de vencimiento.' }
-  if (!/^\d{3}$/.test(card.cvc))
-    return { field: 'cvc', message: 'El código de seguridad tiene tres dígitos.' }
-  if (card.card_holder.trim().length < 3)
-    return { field: 'holder', message: 'Escribe el nombre del titular.' }
+    return { field: 'date', message: 'invalidExpiry' }
+  if (!/^\d{3}$/.test(card.cvc)) return { field: 'cvc', message: 'invalidCvc' }
+  if (card.card_holder.trim().length < 3) return { field: 'holder', message: 'invalidHolder' }
   return ''
 }

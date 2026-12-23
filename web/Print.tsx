@@ -1,3 +1,4 @@
+import type { Message } from './es'
 import type { ReactNode } from 'react'
 import { posters, Product, money, total } from '../shared/checkout'
 import { Switch, useLocale } from './language'
@@ -7,18 +8,19 @@ type Art = (typeof posters)[number]
 function Gallery({ art, select }: { art: Art; select?: (id: string) => void }) {
   const { t } = useLocale()
   return (
-    <section className="gallery" aria-label={t('Elige la fotografía')}>
+    <section className="gallery" aria-label={t('selectPrint')}>
       <figure>
         <img
+          key={art.id}
           className="photo"
           src={'/' + art.id + '.webp'}
-          alt={t(art.caption)}
+          alt={t(art.id)}
           fetchPriority="high"
           width="864"
           height={art.id === 'colina' ? 578 : 648}
         />
         <figcaption>
-          {t('Foto de')}{' '}
+          {t('credit')}{' '}
           <a href={art.source} rel="noreferrer" target="_blank">
             {art.author}
           </a>
@@ -49,19 +51,19 @@ export function Ticket({ product }: { product: Product }) {
   return (
     <dl>
       <div>
-        <dt>{t('1 afiche')}</dt>
+        <dt>{t('onePrint')}</dt>
         <dd>{money(product.price, en)}</dd>
       </div>
       <div>
-        <dt>{t('Tarifa base')}</dt>
+        <dt>{t('fee')}</dt>
         <dd>{money(product.fee, en)}</dd>
       </div>
       <div>
-        <dt>{t('Envío nacional')}</dt>
+        <dt>{t('shipping')}</dt>
         <dd>{money(product.shipping, en)}</dd>
       </div>
       <div>
-        <dt>{t('Total COP')}</dt>
+        <dt>{t('total')}</dt>
         <dd>{money(total(product), en)}</dd>
       </div>
     </dl>
@@ -72,7 +74,7 @@ type PrintProps = {
   art: Art
   product?: Product
   select?: (id: string) => void
-  error: string
+  error: Message | ''
   children: ReactNode
 }
 
@@ -82,7 +84,7 @@ export function Print({ art, product, select, error, children }: PrintProps) {
     <>
       <header>
         <b>Loma</b>
-        <span>{t('Fotografía de Cali')}</span>
+        <span>{t('title')}</span>
         <Switch />
       </header>
       <main>
@@ -91,19 +93,19 @@ export function Print({ art, product, select, error, children }: PrintProps) {
           <h1 id="place" aria-live="polite">
             {art.name}
           </h1>
-          <p className="caption">{t(art.caption)}</p>
+          <p className="caption">{t(art.id)}</p>
           <p className="spec">
-            {size} · {t('Papel mate de 250 g · Sin marco')}
+            {size} · {t('paper')}
           </p>
           {error && <p role="alert">{t(error)}</p>}
           {product && (
             <>
               <p className="stock">
                 {product.stock === 0
-                  ? t('Agotado')
+                  ? t('soldOut')
                   : product.stock === 1
-                    ? t('1 disponible')
-                    : product.stock + t(' disponibles')}
+                    ? t('lastOne')
+                    : product.stock + t('inStock')}
               </p>
               <Ticket product={product} />
             </>
@@ -113,9 +115,9 @@ export function Print({ art, product, select, error, children }: PrintProps) {
         </section>
       </main>
       <footer>
-        {t('Las fotos se muestran en tamaño reducido.')}{' '}
+        {t('previews')}{' '}
         <a href="/tipografias.txt" target="_blank" rel="noreferrer">
-          {t('Créditos tipográficos')}
+          {t('credits')}
         </a>
       </footer>
     </>

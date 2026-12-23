@@ -1,9 +1,14 @@
 import { regexes } from 'zod/v4/core'
+export const captions = {
+  colina: 'La capilla de San Antonio, vista desde la colina.',
+  rio: 'El puente Ortiz con La Ermita al fondo.',
+  cumbre: 'El bosque de los Farallones entre la neblina.',
+}
 export const posters = [
   {
     id: 'colina',
     name: 'San Antonio',
-    caption: 'La capilla de San Antonio, vista desde la colina.',
+    caption: captions.colina,
     author: 'Mario Carvajal',
     source: 'https://commons.wikimedia.org/wiki/File:San_Antonio_Church.jpg',
     license: 'CC BY 2.0',
@@ -12,7 +17,7 @@ export const posters = [
   {
     id: 'rio',
     name: 'Río Cali',
-    caption: 'El puente Ortiz con La Ermita al fondo.',
+    caption: captions.rio,
     author: 'Melissa Marin',
     source: 'https://commons.wikimedia.org/wiki/File:Puente_Ortiz_y_el_rio_Cali.jpg',
     license: 'CC BY-SA 3.0',
@@ -21,7 +26,7 @@ export const posters = [
   {
     id: 'cumbre',
     name: 'Farallones',
-    caption: 'El bosque de los Farallones entre la neblina.',
+    caption: captions.cumbre,
     author: 'Juan David Corrales Aguilar',
     source: 'https://commons.wikimedia.org/wiki/File:Farallones_de_cali_Vista_Monta%C3%B1as.jpg',
     license: 'CC BY-SA 4.0',
@@ -30,7 +35,8 @@ export const posters = [
 ] as const
 export type Product = { id: string; price: number; stock: number; fee: number; shipping: number }
 export const total = (p: Product) => p.price + p.fee + p.shipping
-export type Status = 'PENDING' | 'APPROVED' | 'DECLINED' | 'ERROR' | 'VOIDED' | 'REVIEW'
+export const statuses = ['PENDING', 'APPROVED', 'DECLINED', 'ERROR', 'VOIDED', 'REVIEW'] as const
+export type Status = (typeof statuses)[number]
 export type Receipt = { reference: string; product: string; amount: number; status: Status }
 export type Shipping = { name: string; email: string; address: string; city: string }
 export type Checkout = {

@@ -1,4 +1,5 @@
-import { useState, useEffect, FormEvent } from 'react'
+import type { Message } from './es'
+import { useState, useEffect, useCallback, FormEvent } from 'react'
 import { useSelector } from 'react-redux'
 import {
   Checkout,
@@ -20,6 +21,21 @@ const expiry = (value: string) =>
     .replace(/^(\d)\//, '0$1/')
     .replace(/\D/g, '')
     .replace(/^(\d\d)(\d)/, '$1/$2')
+function firstMissing(form: HTMLFormElement) {
+  return Array.from(form.querySelectorAll<HTMLInputElement>('input[required]')).find((input) =>
+    input.type === 'checkbox' ? !input.checked : !input.value.trim(),
+  )
+}
+
+function missingSection(form: HTMLFormElement): Message | '' {
+  const input = firstMissing(form)
+  if (!input) return form.querySelector('input[type=checkbox]') ? '' : 'missingConsent'
+  if (input.type === 'checkbox') return 'missingConsent'
+  return ['card', 'holder', 'date', 'cvc'].includes(input.name)
+    ? 'missingCard'
+    : 'missingDelivery'
+}
+
 function shipping(f: HTMLFormElement): Shipping {
   return {
     name: get(f, 'name'),
@@ -29,11 +45,10 @@ function shipping(f: HTMLFormElement): Shipping {
   }
 }
 const shippingErrors = {
-  name: 'Revisa el nombre. Escribe al menos dos caracteres.',
-  city: 'Revisa la ciudad. Escribe al menos dos caracteres.',
-  address:
-    'Escribe al menos dos caracteres. Omite el teléfono y los datos de tarjeta. Si incluyes el código postal, sepáralo con una coma.',
-}
+  name: 'invalidRecipient',
+  city: 'invalidCity',
+  address: 'invalidAddress',
+} as const
 type Props = {
   product: Product
   gateway: Gateway
@@ -43,7 +58,7 @@ type Props = {
 export function Fields({ product, gateway, review, expired }: Props) {
   const { t, en } = useLocale()
   const [terms, setTerms] = useState<Awaited<ReturnType<typeof policies>> | null>()
-  const [error, show] = useState<string | ReturnType<typeof validate>>('')
+  const [error, show] = useState<Message | ReturnType<typeof validate>>('')
   const problem = typeof error === 'string' ? null : error
   const invalid = (name: string) =>
     problem?.field === name
@@ -57,8 +72,13 @@ export function Fields({ product, gateway, review, expired }: Props) {
       </p>
     )
   const [busy, setBusy] = useState(false)
-  const { form, issuer, updateNumber, cardNumber, clearCard } = useCardInput(show)
-  const customer = draft()
+  const [missing, setMissing] = useState<Message | ''>('missingCard')
+  const onExpiry = useCallback(() => {
+    setMissing('missingCard')
+    show('cardExpired')
+  }, [])
+  const { form, issuer, updateNumber, cardNumber, clearCard } = useCardInput(onExpiry)
+  const [customer] = useState(draft)
   const state = useSelector((s: StateView) => s.purchase)
   useEffect(() => {
     if (terms !== undefined) return
@@ -76,7 +96,7 @@ export function Fields({ product, gateway, review, expired }: Props) {
   }, [gateway, terms])
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    if (!terms || busy || expired()) return
+    if (!terms || missing || busy || expired()) return
     const f = e.currentTarget
     const [exp_month, exp_year] = expiry(get(f, 'date')).split('/')
     const card = {
@@ -96,7 +116,7 @@ export function Fields({ product, gateway, review, expired }: Props) {
     if (!validEmail(person.email)) {
       show({
         field: 'email',
-        message: 'Revisa el correo. Usa un formato como nombre@ejemplo.com.',
+        message: 'invalidEmail',
       })
       field(f, 'email').focus()
       return
@@ -112,6 +132,7 @@ export function Fields({ product, gateway, review, expired }: Props) {
     try {
       const request = tokenize(gateway, card)
       clearCard(f)
+      setMissing('missingCard')
       const token = await request
       if (!f.isConnected || expired()) return
       const installments = Number(get(f, 'installments'))
@@ -129,11 +150,7 @@ export function Fields({ product, gateway, review, expired }: Props) {
       const disconnected =
         e instanceof TypeError ||
         (e instanceof Error && ['TimeoutError', 'AbortError'].includes(e.name))
-      show(
-        disconnected
-          ? 'No se pudo conectar con la pasarela. No se creó ningún pedido. Verifica tu conexión y vuelve a ingresar la tarjeta de prueba.'
-          : 'No pudimos validar la tarjeta. Verifica los datos de prueba y vuelve a intentar.',
-      )
+      show(disconnected ? 'connectionFailed' : 'tokenFailed')
     } finally {
       setBusy(false)
     }
@@ -142,11 +159,13 @@ export function Fields({ product, gateway, review, expired }: Props) {
     <form
       ref={form}
       method="post"
+      noValidate
       autoComplete="off"
       onSubmit={submit}
       onChange={(e) => {
         const target = e.target
         if (!(target instanceof HTMLInputElement || target instanceof HTMLSelectElement)) return
+        setMissing(missingSection(e.currentTarget))
         if (target.name === problem?.field) show('')
         if (!['name', 'email', 'address', 'city', 'installments'].includes(target.name)) return
         const safeFields = Object.entries(shipping(e.currentTarget)).filter(
@@ -157,23 +176,23 @@ export function Fields({ product, gateway, review, expired }: Props) {
       }}
     >
       <h2 id="heading" tabIndex={-1}>
-        {t('Pago y envío')}
+        {t('paymentAndShipping')}
       </h2>
-      <p className="hint">{t('Usa los números de ejemplo y una dirección ficticia.')}</p>
+      <p className="hint">{t('testHint')}</p>
       <details>
-        <summary>{t('Ver tarjetas de prueba')}</summary>
+        <summary>{t('testCards')}</summary>
         <p>
-          Visa · {t('Aprobada')} · 4242 4242 4242 4242
+          Visa · {t('approvedExample')} · 4242 4242 4242 4242
           <br />
-          Visa · {t('Rechazada')} · 4111 1111 1111 1111
+          Visa · {t('declinedExample')} · 4111 1111 1111 1111
           <br />
-          {t('Usa una fecha futura y tres dígitos de seguridad.')}
+          {t('exampleHint')}
         </p>
       </details>
       <fieldset disabled={busy}>
-        <legend>{t('Tarjeta de crédito')}</legend>
+        <legend>{t('creditCard')}</legend>
         <label>
-          {t('Número de tarjeta')}{' '}
+          {t('cardNumber')}{' '}
           <strong className="issuer" data-network={issuer} aria-live="polite">
             {issuer}
           </strong>
@@ -192,18 +211,17 @@ export function Fields({ product, gateway, review, expired }: Props) {
         {feedback('card')}
         {issuer === 'Mastercard' && problem?.field !== 'card' && (
           <p role="status" className="hint">
-            {t('Reconocimos tu Mastercard. Para esta prueba, elige una Visa de ejemplo.')}
+            {t('testVisa')}
           </p>
         )}
         <div className="pair">
           <label>
-            {t('Vence')}
+            {t('expires')}
             <input
               name="date"
               {...invalid('date')}
               required
-              pattern="[0-9]{2}/?[0-9]{2}"
-              placeholder={t('MM/AA')}
+              placeholder={t('expiryFormat')}
               maxLength={5}
               autoComplete="off"
               inputMode="numeric"
@@ -233,7 +251,7 @@ export function Fields({ product, gateway, review, expired }: Props) {
         {feedback('date', 'cvc')}
         <div className="pair owner">
           <label>
-            {t('Nombre en la tarjeta')}
+            {t('holder')}
             <input
               {...invalid('holder')}
               required
@@ -243,7 +261,7 @@ export function Fields({ product, gateway, review, expired }: Props) {
             />
           </label>
           <label>
-            {t('Cuotas')}
+            {t('paymentPlan')}
             <select name="installments" defaultValue={customer.installments || 1}>
               {[1, 2, 3, 6, 12, 18, 24, 36].map((n) => (
                 <option key={n}>{n}</option>
@@ -254,9 +272,9 @@ export function Fields({ product, gateway, review, expired }: Props) {
         {feedback('holder')}
       </fieldset>
       <fieldset disabled={busy}>
-        <legend>{t('Envío en Colombia')}</legend>
+        <legend>{t('delivery')}</legend>
         <label>
-          {t('Nombre de quien recibe')}
+          {t('recipient')}
           <input
             required
             autoComplete="name"
@@ -268,7 +286,7 @@ export function Fields({ product, gateway, review, expired }: Props) {
         </label>
         {feedback('name')}
         <label>
-          {t('Correo electrónico')}
+          {t('email')}
           <input
             required
             type="email"
@@ -281,7 +299,7 @@ export function Fields({ product, gateway, review, expired }: Props) {
         </label>
         {feedback('email')}
         <label>
-          {t('Ciudad')}
+          {t('city')}
           <input
             required
             autoComplete="address-level2"
@@ -293,7 +311,7 @@ export function Fields({ product, gateway, review, expired }: Props) {
         </label>
         {feedback('city')}
         <label>
-          {t('Dirección de entrega')}
+          {t('address')}
           <input
             required
             autoComplete="street-address"
@@ -306,9 +324,9 @@ export function Fields({ product, gateway, review, expired }: Props) {
         {feedback('address')}
         {terms === null && (
           <div role="alert">
-            <p>{t('No cargaron los documentos.')}</p>
+            <p>{t('termsFailed')}</p>
             <button type="button" className="edit" onClick={() => setTerms(undefined)}>
-              {t('Volver a cargar los documentos')}
+              {t('loadTerms')}
             </button>
           </div>
         )}
@@ -316,9 +334,9 @@ export function Fields({ product, gateway, review, expired }: Props) {
           <label className="consent" key={term.permalink + i}>
             <input required type="checkbox" />
             <span>
-              {t(i ? 'Autorizo el ' : 'Acepto los ')}
+              {t(i ? 'authorize' : 'accept')}
               <a href={term.permalink} target="_blank" rel="noopener noreferrer">
-                {t(i ? 'tratamiento de datos personales' : 'términos del servicio')}
+                {t(i ? 'privacy' : 'terms')}
               </a>
               .
             </span>
@@ -336,9 +354,20 @@ export function Fields({ product, gateway, review, expired }: Props) {
         </p>
       )}
       <div className="next">
-        <strong>{money(total(product), en)} COP</strong>
-        <button className="cta" disabled={!terms || busy}>
-          {t(busy ? 'Validando tarjeta…' : 'Revisar compra')}
+        <div>
+          <strong>{money(total(product), en)} COP</strong>
+          {missing && terms && !busy && (
+            <button
+              type="button"
+              className="missing"
+              onClick={() => firstMissing(form.current!)?.focus()}
+            >
+              {t(missing)}
+            </button>
+          )}
+        </div>
+        <button className="cta" disabled={!terms || busy || !!missing}>
+          {t(busy ? 'checkingCard' : 'review')}
         </button>
       </div>
     </form>

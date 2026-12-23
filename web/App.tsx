@@ -1,10 +1,11 @@
 import { useState, useEffect, useRef, useCallback, ReactNode } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
-import { posters, Product, Checkout, Status, money } from '../shared/checkout'
+import { posters, Product, Checkout, money } from '../shared/checkout'
 import { usePaymentStatus } from './usePaymentStatus'
 import { Fields } from './Fields'
 import { catalog, transact, ApiError } from './client'
 import { choose, enter, send, status, StateView, remember, draft } from './store'
+import type { Message } from './es'
 import { Language, Switch, useLocale } from './language'
 import { Print, size, Ticket } from './Print'
 function Sheet({
@@ -42,11 +43,11 @@ function Sheet({
     >
       <div className="bar">
         <span>
-          <b>Loma</b> · {t('Compra de prueba')}
+          <b>Loma</b> · {t('sandbox')}
         </span>
         <Switch />
         {close && (
-          <button onClick={close} aria-label={t('Cerrar')}>
+          <button onClick={close} aria-label={t('close')}>
             ×
           </button>
         )}
@@ -55,16 +56,6 @@ function Sheet({
     </dialog>
   )
 }
-const copy = new Map(
-  Object.entries({
-    APPROVED: 'Pago aprobado',
-    DECLINED: 'Pago rechazado',
-    ERROR: 'El pago no se completó',
-    VOIDED: 'Pago anulado',
-    PENDING: 'Estamos confirmando tu pago',
-    REVIEW: 'Tu pago está en revisión',
-  } satisfies Record<Status, string>),
-)
 export default function App() {
   return (
     <Language>
@@ -117,34 +108,42 @@ function Shop() {
   const dispatch = useDispatch()
   const { item, step, receipt, until } = useSelector((s: StateView) => s.purchase)
   const { data, failed, refresh } = useCatalog()
-  const [error, setError] = useState('')
+  const [error, setError] = useState<Message | ''>('')
   const [order, setOrder] = useState<Checkout>()
   const lock = useRef(false)
   const [preview, setPreview] = useState<string>()
   const art = posters.find((poster) => poster.id === (preview ?? item)) ?? posters[0]
   const product = data?.products.find((item) => item.id === art.id)
-  const saved = step === 'summary' && !order ? draft() : undefined
+  const payButton = useRef<HTMLButtonElement>(null)
+  const restoreFocus = useRef(false)
+  useEffect(() => {
+    if (step !== 'shop') restoreFocus.current = true
+    else if (restoreFocus.current && product) {
+      payButton.current?.focus()
+      restoreFocus.current = false
+    }
+  }, [step, product])
   const expired = useCallback(() => {
     if (!until || lock.current || Date.now() < until) return false
     setOrder(undefined)
     dispatch(choose(item))
-    setError('El tiempo para revisar la compra venció. Vuelve a ingresar tus datos.')
+    setError('expired')
     return true
   }, [until, dispatch, item])
   useExpiry(until, expired)
   const onClosed = useCallback(() => {
     lock.current = false
     dispatch(choose(item))
-    setError('No se creó el pedido. Puedes volver a intentarlo.')
+    setError('notCreated')
     refresh()
   }, [dispatch, item, refresh])
-  function home(message = '') {
+  function home(message: Message | '' = '') {
     lock.current = false
     setOrder(undefined)
     setError(message)
     if (receipt?.status === 'REVIEW') setPreview(item)
     else dispatch(choose(art.id))
-    refresh()
+    if (message || step === 'status') refresh()
   }
   function select(id: string) {
     if (data) setError('')
@@ -159,7 +158,7 @@ function Shop() {
     if (!order || lock.current || expired()) return
     const id = crypto.randomUUID()
     if (!remember({ item, step: 'sending', key: id })) {
-      setError('Habilita el almacenamiento de esta pestaña antes de pagar.')
+      setError('enableStorage')
       return
     }
     lock.current = true
@@ -169,10 +168,9 @@ function Shop() {
     try {
       dispatch(status(await transact(id, order)))
     } catch (e) {
-      if (e instanceof ApiError && ['INVALID', 'INVALID_KEY'].includes(e.code))
-        home('Revisa los datos de la compra antes de volver a intentar.')
+      if (e instanceof ApiError && ['INVALID', 'INVALID_KEY'].includes(e.code)) home('checkOrder')
       else if (e instanceof ApiError && ['SOLD_OUT', 'CHANGED'].includes(e.code))
-        home('Cambió la disponibilidad o el precio. Revisa el producto antes de continuar.')
+        home('unavailable')
       else dispatch(status(undefined))
     }
   }
@@ -187,33 +185,34 @@ function Shop() {
         {preview ? (
           <>
             <button className="cta" onClick={() => setPreview(undefined)}>
-              {t('Ver estado del pago')}
+              {t('viewStatus')}
             </button>
-            <p className="note">{t('Tu pago está en revisión')}</p>
+            <p className="note">{t('REVIEW')}</p>
           </>
         ) : product ? (
           <>
             <button
               className="cta"
+              ref={payButton}
               disabled={!product.stock || step !== 'shop'}
               onClick={() => {
                 setError('')
                 dispatch(enter('form'))
               }}
             >
-              {t('Pagar con tarjeta de crédito')} <span aria-hidden="true">→</span>
+              {t('payByCard')} <span aria-hidden="true">→</span>
             </button>
-            <p className="note">{t('Compra de prueba, sin cobros reales.')}</p>
+            <p className="note">{t('sandbox')}</p>
           </>
         ) : failed ? (
           <>
-            <p role="alert">{t('No pudimos actualizar la disponibilidad.')}</p>
+            <p role="alert">{t('stockUnavailable')}</p>
             <button className="edit" onClick={refresh}>
-              {t('Volver a consultar')}
+              {t('retry')}
             </button>
           </>
         ) : (
-          <p role="status">{t('Consultando existencias…')}</p>
+          <p role="status">{t('loadingStock')}</p>
         )}
       </Print>
       {step === 'form' && product && data && (
@@ -230,14 +229,14 @@ function Shop() {
           />
         </Sheet>
       )}
-      {step === 'summary' && product && (order || saved) && (
+      {step === 'summary' && product && (
         <Sheet step={step} key={step} close={() => home()}>
           <Summary
             product={product}
             name={art.name}
             error={error}
-            customer={order?.customer ?? saved ?? {}}
-            installments={order?.installments ?? saved?.installments}
+            customer={order?.customer}
+            installments={order?.installments}
             amount={order?.quoted}
             pay={pay}
             edit={edit}
@@ -253,8 +252,8 @@ function Shop() {
 function Summary({
   product,
   name,
-  customer,
-  installments,
+  customer: currentCustomer,
+  installments: currentPlan,
   amount,
   pay,
   edit,
@@ -262,18 +261,21 @@ function Summary({
 }: {
   product: Product
   name: string
-  customer: Partial<Checkout['customer']>
+  customer?: Checkout['customer']
   installments?: number
   amount?: number
   pay: () => void
   edit: () => void
-  error: string
+  error: Message | ''
 }) {
   const { t, en } = useLocale()
+  const [saved] = useState(draft)
+  const customer = currentCustomer ?? saved
+  const installments = currentPlan ?? saved.installments
   return (
     <>
       <h2 tabIndex={-1} id="heading">
-        {t('Revisa tu compra')}
+        {t('summary')}
       </h2>
       <div className="thumb">
         <img width="70" height="52" src={'/' + product.id + '.webp'} alt="" />
@@ -282,12 +284,12 @@ function Summary({
           <br />
           {size}
           <br />
-          {installments === 1 ? t('Una cuota') : installments + t(' cuotas')}
+          {installments === 1 ? t('once') : installments + t('installments')}
         </p>
       </div>
       <p>
         <strong>
-          {t('Entrega a')} {customer.name}
+          {t('shipTo')} {customer.name}
         </strong>
         <br />
         {customer.address}, {customer.city}
@@ -299,19 +301,17 @@ function Summary({
       {amount !== undefined ? (
         <>
           <button className="cta" onClick={pay}>
-            {t('Pagar')} {money(amount, en)}
+            {t('pay')} {money(amount, en)}
           </button>
           <button className="edit" onClick={edit}>
-            {t('Cambiar datos')}
+            {t('edit')}
           </button>
         </>
       ) : (
         <>
-          <p role="status">
-            {t('Aún no has pagado. Por seguridad, vuelve a ingresar la tarjeta.')}
-          </p>
+          <p role="status">{t('reenterCard')}</p>
           <button className="cta" onClick={edit}>
-            {t('Ingresar tarjeta')}
+            {t('enterCard')}
           </button>
         </>
       )}
@@ -331,7 +331,14 @@ function PaymentStatus({
   const { t, en } = useLocale()
   const { step, key, receipt } = useSelector((s: StateView) => s.purchase)
   const result = receipt?.status ?? 'PENDING'
-  const pending = result === 'PENDING' || result === 'REVIEW'
+  const detail =
+    result === 'REVIEW'
+      ? 'manualReview'
+      : result === 'PENDING'
+        ? 'waiting'
+        : result === 'APPROVED'
+          ? 'reserved'
+          : 'released'
   const { checking, retry } = usePaymentStatus(
     step === 'status' && result === 'PENDING' ? key : undefined,
     !!receipt,
@@ -341,7 +348,7 @@ function PaymentStatus({
   return (
     <Sheet step="status" close={result === 'PENDING' ? undefined : () => home()}>
       <h2 tabIndex={-1} id="heading" aria-live="polite">
-        {t(copy.get(result) ?? 'Tu pago está en revisión')}
+        {t(result)}
       </h2>
       {receipt && (
         <p className="receipt">
@@ -349,25 +356,17 @@ function PaymentStatus({
             {name} · {money(receipt.amount, en)} COP
           </strong>
           <br />
-          {t('Referencia')} <code>{receipt.reference}</code>
+          {t('reference')} <code>{receipt.reference}</code>
         </p>
       )}
-      <p>
-        {t(
-          pending
-            ? 'Conservamos tu intento. No vuelvas a pagar mientras lo verificamos.'
-            : result === 'APPROVED'
-              ? 'Tu afiche quedó reservado. La entrega es de prueba.'
-              : 'Liberamos tu reserva. Puedes consultar la disponibilidad en la tienda.',
-        )}
-      </p>
+      <p>{t(detail)}</p>
       {result === 'PENDING' ? (
         <button className="cta" disabled={step === 'sending' || checking} onClick={retry}>
-          {t(checking ? 'Consultando…' : 'Consultar estado')}
+          {t(checking ? 'checking' : 'checkStatus')}
         </button>
       ) : (
         <button className="cta" onClick={() => home()}>
-          {t('Volver a la tienda')}
+          {t('back')}
         </button>
       )}
     </Sheet>

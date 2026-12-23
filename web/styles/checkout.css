@@ -1,0 +1,255 @@
+h2:focus {
+  outline: none;
+}
+.bar .language {
+  margin-left: auto;
+}
+.hint {
+  font-size: 14px;
+  line-height: 1.45;
+}
+h2 {
+  font-size: clamp(29px, 4vw, 38px);
+  margin-block: 20px 12px;
+}
+dialog {
+  width: min(540px, 100%);
+  max-width: 100%;
+  max-height: 100dvh;
+  padding: 0 var(--pad) 24px;
+  margin: auto 0 0;
+  color: inherit;
+  background: var(--paper);
+  border: none;
+  overscroll-behavior: contain;
+  scroll-padding: 66px 0 92px;
+  overflow-wrap: anywhere;
+}
+dialog.form {
+  height: 100dvh;
+}
+dialog::backdrop {
+  background: #27121bd1;
+}
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--paper);
+  min-height: 54px;
+  border-bottom: var(--rule);
+  font-size: 14px;
+}
+.bar b {
+  font-size: 23px;
+}
+.bar button[aria-label] {
+  font-size: 30px;
+  min-width: 44px;
+  margin-right: -10px;
+}
+dialog p {
+  margin-block: 12px;
+}
+details {
+  font-size: 14px;
+}
+summary {
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font-weight: 640;
+  display: list-item;
+  min-height: 32px;
+}
+details p,
+.receipt {
+  font-variant-numeric: tabular-nums;
+  line-height: 1.7;
+}
+fieldset {
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 16px 0 22px;
+}
+legend {
+  width: 100%;
+  padding: 0 0 7px;
+  border-bottom: var(--rule);
+  font: 540 21px/1.25 var(--serif);
+  letter-spacing: -0.03em;
+}
+label {
+  display: block;
+  font-size: 15px;
+  font-weight: 600;
+  margin-top: 12px;
+}
+input:not([type='checkbox']),
+select {
+  display: block;
+  width: 100%;
+  font-weight: 450;
+  font-size: 16px;
+  min-height: 46px;
+  margin-top: 5px;
+  border: 1px solid #35141c83;
+  background: transparent;
+  padding: 9px 12px;
+  border-radius: 3px;
+}
+input[aria-invalid='true'] {
+  outline: 2px solid #9a2422;
+  outline-offset: 2px;
+}
+input[type='password']::-ms-reveal {
+  display: none;
+}
+input::placeholder {
+  color: #35141cc2;
+}
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 15px;
+}
+.pair.owner {
+  grid-template-columns: minmax(0, 2fr) minmax(82px, 1fr);
+}
+.consent {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 42px;
+  font-weight: 450;
+  line-height: 1.4;
+  margin-top: 6px;
+}
+.consent input {
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  min-height: 22px;
+  accent-color: var(--ink);
+  flex: none;
+}
+.issuer {
+  float: right;
+}
+.issuer[data-network='VISA'] {
+  color: #192e79;
+  font: bold italic 18px Arial;
+  letter-spacing: -0.055em;
+}
+.issuer[data-network='Mastercard']:before {
+  content: '';
+  display: inline-block;
+  background: #c92415;
+  border-radius: 50%;
+  height: 13px;
+  width: 13px;
+  margin-right: 14px;
+  box-shadow: 8px 0 #ef9305;
+}
+.next {
+  font-size: 14px;
+  position: sticky;
+  bottom: -24px;
+  margin-bottom: -24px;
+  padding: 13px 0 max(14px, env(safe-area-inset-bottom));
+  border-top: var(--rule);
+  background: var(--paper);
+  font-variant-numeric: tabular-nums;
+}
+.missing {
+  display: block;
+  text-align: left;
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  min-height: 28px;
+}
+.next .cta:disabled {
+  opacity: 1;
+  background: #e6ded3;
+}
+.next .cta {
+  width: auto;
+  flex: 1;
+  max-width: 60%;
+  font-size: 16px;
+  padding-inline: 10px;
+  min-height: 48px;
+}
+.thumb {
+  justify-content: flex-start;
+  margin: 18px 0;
+  border-bottom: var(--rule);
+  padding-bottom: 12px;
+  gap: 18px;
+}
+.thumb img {
+  width: 108px;
+  height: auto;
+}
+.thumb b {
+  font: 540 22px/1.25 var(--serif);
+  letter-spacing: -0.035em;
+}
+.edit {
+  display: block;
+  width: 100%;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  margin-top: 5px;
+}
+.receipt {
+  border-block: var(--rule);
+  padding-block: 14px;
+}
+.receipt code {
+  display: block;
+  font-size: 14px;
+}
+.status .cta {
+  margin-top: 24px;
+}
+@media (min-width: 551px) {
+  dialog {
+    padding-inline: 30px;
+    max-height: 92dvh;
+    margin: auto;
+  }
+  dialog.form {
+    height: auto;
+  }
+  .next {
+    font-size: 16px;
+  }
+}
+@media (max-width: 480px) {
+  .bar {
+    gap: 5px;
+  }
+  .bar span {
+    font-size: 13px;
+  }
+}
+@media (max-width: 355px) {
+  .issuer {
+    font-size: 13px;
+  }
+  .pair.owner {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-height: 460px) {
+  .bar,
+  .next {
+    position: static;
+  }
+  dialog {
+    max-height: 100dvh;
+  }
+}
