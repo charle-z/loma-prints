@@ -140,14 +140,37 @@ export default function App() {
     </Language>
   )
 }
+function useCatalog() {
+  const [data, setData] = useState<Awaited<ReturnType<typeof catalog>>>()
+  const [failed, setFailed] = useState(false)
+  const [version, setVersion] = useState(0)
+  const refresh = useCallback(() => {
+    setData(undefined)
+    setFailed(false)
+    setVersion((n) => n + 1)
+  }, [])
+  useEffect(() => {
+    let live = true
+    catalog()
+      .then((d) => {
+        if (live) setData(d)
+      })
+      .catch(() => {
+        if (live) setFailed(true)
+      })
+    return () => {
+      live = false
+    }
+  }, [version])
+  return { data, failed, refresh }
+}
 function Shop() {
   const { t, en } = useLocale()
   const dispatch = useDispatch()
   const { item, step, key, receipt, until } = useSelector((s: StateView) => s.purchase)
-  const [data, setData] = useState<Awaited<ReturnType<typeof catalog>>>()
+  const { data, failed, refresh } = useCatalog()
   const [error, setError] = useState('')
   const [order, setOrder] = useState<Checkout>()
-  const [catalogVersion, refreshCatalog] = useState(0)
   const lock = useRef(false)
   const [preview, setPreview] = useState<string>()
   const art = posters.find((p) => p.id === (preview ?? item)) ?? posters[0]
@@ -177,25 +200,12 @@ function Shop() {
       document.removeEventListener('visibilitychange', expired)
     }
   }, [until, expired])
-  useEffect(() => {
-    let live = true
-    catalog()
-      .then((d) => {
-        if (live) setData(d)
-      })
-      .catch(() => {
-        if (live) setError('No pudimos actualizar la disponibilidad.')
-      })
-    return () => {
-      live = false
-    }
-  }, [catalogVersion])
   const onClosed = useCallback(() => {
     lock.current = false
     dispatch(choose(item))
     setError('No se creó el pedido. Puedes volver a intentarlo.')
-    refreshCatalog((n) => n + 1)
-  }, [dispatch, item])
+    refresh()
+  }, [dispatch, item, refresh])
   const { checking, retry } = usePaymentStatus(
     step === 'status' && result === 'PENDING' ? key : undefined,
     !!receipt,
@@ -207,8 +217,7 @@ function Shop() {
     setError(message)
     if (result === 'REVIEW') setPreview(item)
     else dispatch(choose(art.id))
-    setData(undefined)
-    refreshCatalog((n) => n + 1)
+    refresh()
   }
   function edit() {
     if (expired()) return
@@ -294,10 +303,13 @@ function Shop() {
               </button>
               <p className="note">{t('Compra de prueba, sin cobros reales.')}</p>
             </>
-          ) : error ? (
-            <button className="edit" onClick={() => home()}>
-              {t('Volver a consultar')}
-            </button>
+          ) : failed ? (
+            <>
+              <p role="alert">{t('No pudimos actualizar la disponibilidad.')}</p>
+              <button className="edit" onClick={refresh}>
+                {t('Volver a consultar')}
+              </button>
+            </>
           ) : (
             <p role="status">{t('Consultando existencias…')}</p>
           )}
