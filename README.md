@@ -18,11 +18,11 @@ Elige una fotografía de Cali y compra un afiche de prueba. Cada pedido cuesta *
 
 El formulario reconoce Visa, Mastercard, Amex y Diners Club. Solo envía las dos Visa de la tabla a la pasarela de pruebas. Al abrir el formulario se cargan los documentos y la llave de cifrado. El navegador cifra la tarjeta y la envía directamente al proveedor. La tienda recibe el token al confirmar el pedido.
 
-Si recargas el resumen, se conservan los datos de envío y las cuotas durante 15 minutos. La tarjeta y las autorizaciones se piden de nuevo. **Si ya confirmaste el pago, consulta su estado antes de volver a intentarlo.**
+Si recargas el resumen, se conservan los datos de envío y las cuotas durante 15 minutos. Si se agotó el afiche, vuelves al catálogo. Si queda disponible, debes ingresar de nuevo la tarjeta y aceptar las condiciones. **Si ya confirmaste el pago, consulta su estado antes de volver a intentarlo.**
 
 ## Ejecutar las pruebas locales
 
-Necesitas Node.js 22.13 o superior, pnpm 11.29.1 y Java 17 o superior. Descarga [DynamoDB Local v3](https://d1ni2b6xgvw0s0.cloudfront.net/v3.x/dynamodb_local_latest.zip), verifica la [suma de AWS](https://d1ni2b6xgvw0s0.cloudfront.net/v3.x/dynamodb_local_latest.zip.sha256) y extrae el JAR junto con sus bibliotecas en `.local/db`. Deja libres los puertos 8137 y 3137.
+Necesitas Node.js 22.13 o superior, pnpm 11.29.1 y Java 17 o superior. Descarga [DynamoDB Local 3.3.1](https://d1ni2b6xgvw0s0.cloudfront.net/v3.x/dynamodb_local_2026-07-31.zip), verifica la [suma de AWS](https://d1ni2b6xgvw0s0.cloudfront.net/v3.x/dynamodb_local_2026-07-31.zip.sha256) y extrae el JAR junto con sus bibliotecas en `.local/db`. Deja libres los puertos 8137 y 3137.
 
 ```sh
 pnpm install --frozen-lockfile --ignore-scripts
@@ -38,10 +38,10 @@ Las pruebas usan una base en memoria y simulan la pasarela. No requieren credenc
 
 | Área     | Casos | Sentencias |   Ramas | Funciones |  Líneas |
 | -------- | ----: | ---------: | ------: | --------: | ------: |
-| API      |    39 |    91,68 % | 86,61 % |   90,80 % | 92,14 % |
-| Interfaz |    39 |    94,81 % | 90,93 % |   95,41 % | 96,37 % |
+| API      |    40 |    91,72 % | 85,99 % |   90,90 % | 92,41 % |
+| Interfaz |    42 |    94,85 % | 91,72 % |   95,45 % | 96,51 % |
 
-Pasaron 78 pruebas unitarias, 23 de integración y 21 de navegador en Chromium, Firefox y WebKit. El benchmark también comprueba que cuatro envíos con la misma clave generen un solo cobro y que, si cuatro compradores piden la última unidad, solo uno la obtenga.
+Pasaron 82 pruebas unitarias, 26 de integración y 21 de navegador en Chromium, Firefox y WebKit. El benchmark también comprueba que cuatro envíos con la misma clave generen un solo cobro y que, si cuatro compradores piden la última unidad, solo uno la obtenga.
 
 Si falla el primer guardado de una respuesta confirmada, se reintenta solo la escritura, incluso si la pasarela rechazó la solicitud antes de cobrar. DynamoDB comprueba el estado y la versión para evitar una segunda entrega o una doble devolución de inventario. Si el guardado vuelve a fallar, queda una alerta con la referencia.
 
