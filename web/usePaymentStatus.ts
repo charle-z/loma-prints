@@ -1,0 +1,42 @@
+import { useEffect, useState } from 'react'
+import { useDispatch } from 'react-redux'
+import { transact } from './client'
+import { status } from './store'
+
+export function usePaymentStatus(key: string | undefined, known: boolean, onClosed: () => void) {
+  const dispatch = useDispatch()
+  const [checking, setChecking] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    if (!key) return
+    const attemptKey = key
+    let stopped = false
+    let missing = false
+    let checks = 0
+    async function poll() {
+      setChecking(true)
+      try {
+        const info = await transact(attemptKey, missing ? { closeIfMissing: true } : {})
+        if (stopped) return
+        dispatch(status(info))
+        if (info.status !== 'PENDING') return
+      } catch (error) {
+        if (stopped) return
+        if (!known && error instanceof Error && error.message === 'CLOSED') {
+          setChecking(false)
+          onClosed()
+          return
+        }
+        missing = !known && error instanceof Error && error.message === 'MISSING'
+      }
+      if (++checks < 5) timer = setTimeout(poll, checks * 2000)
+      else setChecking(false)
+    }
+    let timer = setTimeout(poll, known ? 2200 : 0)
+    return () => {
+      stopped = true
+      clearTimeout(timer)
+    }
+  }, [key, known, onClosed, dispatch, attempt])
+  return { checking, retry: () => setAttempt((n) => n + 1) }
+}

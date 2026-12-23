@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback, ReactNode } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import { posters, Product, Checkout, Status, money, total } from '../shared/checkout'
+import { usePaymentStatus } from './usePaymentStatus'
 import { Fields } from './Fields'
 import { catalog, transact } from './client'
 import { choose, enter, send, status, StateView, remember, draft } from './store'
@@ -101,8 +102,7 @@ function Shop() {
   const [data, setData] = useState<Awaited<ReturnType<typeof catalog>>>()
   const [error, setError] = useState('')
   const [order, setOrder] = useState<Checkout>()
-  const [attempt, setAttempt] = useState(0)
-  const [checking, setChecking] = useState(false)
+  const [catalogVersion, refreshCatalog] = useState(0)
   const lock = useRef(false)
   const [preview, setPreview] = useState<string>()
   const art = posters.find((p) => p.id === (preview ?? item)) ?? posters[0]
@@ -111,7 +111,6 @@ function Shop() {
   const saved = step === 'summary' && !order ? draft() : undefined
   const customer = order?.customer ?? saved
   const installments = order?.installments ?? saved?.installments
-  const known = !!receipt
   const pending = result === 'PENDING' || result === 'REVIEW'
   const expired = useCallback(() => {
     if (!until || lock.current || Date.now() < until) return false
@@ -145,41 +144,18 @@ function Shop() {
     return () => {
       live = false
     }
-  }, [attempt])
-  useEffect(() => {
-    if (step !== 'status' || !key || result !== 'PENDING') return
-    let stopped = false,
-      missing = false,
-      timer: ReturnType<typeof setTimeout>,
-      n = 0
-    async function poll() {
-      setChecking(true)
-      try {
-        const info = await transact(key!, missing ? { closeIfMissing: true } : {})
-        if (stopped) return
-        dispatch(status(info))
-        if (info.status !== 'PENDING') return
-      } catch (e) {
-        if (stopped) return
-        if (!known && e instanceof Error && e.message === 'CLOSED') {
-          lock.current = false
-          setChecking(false)
-          dispatch(choose(item))
-          setError('No se creó el pedido. Puedes volver a intentarlo.')
-          setAttempt((n) => n + 1)
-          return
-        }
-        missing = !known && e instanceof Error && e.message === 'MISSING'
-      }
-      if (++n < 5) timer = setTimeout(poll, Math.min(8000, 2000 * n))
-      else setChecking(false)
-    }
-    timer = setTimeout(poll, known ? 2200 : 0)
-    return () => {
-      stopped = true
-      clearTimeout(timer)
-    }
-  }, [step, key, result, dispatch, attempt, known, item])
+  }, [catalogVersion])
+  const onClosed = useCallback(() => {
+    lock.current = false
+    dispatch(choose(item))
+    setError('No se creó el pedido. Puedes volver a intentarlo.')
+    refreshCatalog((n) => n + 1)
+  }, [dispatch, item])
+  const { checking, retry } = usePaymentStatus(
+    step === 'status' && result === 'PENDING' ? key : undefined,
+    !!receipt,
+    onClosed,
+  )
   function home(message = '') {
     lock.current = false
     setOrder(undefined)
@@ -187,7 +163,7 @@ function Shop() {
     if (result === 'REVIEW') setPreview(item)
     else dispatch(choose(art.id))
     setData(undefined)
-    setAttempt((n) => n + 1)
+    refreshCatalog((n) => n + 1)
   }
   function edit() {
     if (expired()) return
@@ -403,11 +379,7 @@ function Shop() {
             )}
           </p>
           {result === 'PENDING' ? (
-            <button
-              className="cta"
-              disabled={step === 'sending' || checking}
-              onClick={() => setAttempt((n) => n + 1)}
-            >
+            <button className="cta" disabled={step === 'sending' || checking} onClick={retry}>
               {t(checking ? 'Consultando…' : 'Consultar estado')}
             </button>
           ) : (

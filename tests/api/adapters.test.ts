@@ -47,6 +47,37 @@ it('rejects a removed item and propagates a store outage', async () => {
   expect(await service.pay(randomUUID(), input)).toMatchObject({ error: 'MISSING' })
   await expect(service.pay(randomUUID(), input)).rejects.toThrow('offline')
 })
+it('releases only explicit pre-charge refusals, never a lookup or a duplicate reference', async () => {
+  const gateway = new Sandbox({ publicKey: 'test', secret: 'test', integrity: 'test' })
+  const order: Order = {
+    attemptId: 'a',
+    product: 'rio',
+    status: 'PENDING',
+    amount: 500,
+    reference: 'r',
+    checks: 0,
+    fingerprint: 'f',
+  }
+  const send = jest.spyOn(global, 'fetch')
+  const invalid = (messages: object) => ({ error: { type: 'INPUT_VALIDATION_ERROR', messages } })
+  const email = { customer_email: ['invalid'] }
+  const auth = { error: { type: 'INVALID_ACCESS_TOKEN' } }
+  for (const [status, body, failure] of [
+    [401, auth, 'refused'],
+    [401, {}, 'unconfirmed'],
+    [422, invalid(email), 'refused'],
+    [422, invalid({ ...email, reference: ['duplicate'] }), 'unconfirmed'],
+    [422, invalid({}), 'unconfirmed'],
+    [422, invalid({ customer_email: [] }), 'unconfirmed'],
+    [422, { ...invalid(email), data: { id: 'remote' } }, 'unconfirmed'],
+    [422, auth, 'unconfirmed'],
+  ] as const) {
+    send.mockResolvedValueOnce(Response.json(body, { status }))
+    expect(await gateway.charge(order, input)).toEqual({ failure })
+  }
+  send.mockResolvedValueOnce(Response.json(auth, { status: 401 }))
+  expect(await gateway.lookup('remote')).toEqual({ failure: 'unconfirmed' })
+})
 it('signs requests, bounds failures, and never automatically retries a charge', async () => {
   expect(() => credentials({})).toThrow()
   const keys = {
@@ -56,7 +87,7 @@ it('signs requests, bounds failures, and never automatically retries a charge', 
   }
   const gateway = new Sandbox(keys)
   const o: Order = {
-    pk: 'k',
+    attemptId: 'k',
     reference: 'r',
     status: 'PENDING',
     product: 'colina',
@@ -83,8 +114,8 @@ it('signs requests, bounds failures, and never automatically retries a charge', 
   expect(JSON.parse(String(send.mock.calls[0][1]?.body)).signature).toBe(
     hashed('r500COP' + keys.integrity),
   )
-  expect(await gateway.lookup('abc')).toBeNull()
-  expect(await gateway.charge(o, input)).toBeNull()
+  expect(await gateway.lookup('abc')).toEqual({ failure: 'unconfirmed' })
+  expect(await gateway.charge(o, input)).toEqual({ failure: 'transport' })
   expect(send).toHaveBeenCalledTimes(3)
   const transport = Object.assign(new TypeError('offline'), {
     cause: Object.assign(new Error(), { code: 'ECONNRESET' }),
@@ -94,7 +125,7 @@ it('signs requests, bounds failures, and never automatically retries a charge', 
     .mockRejectedValueOnce(conditional('TimeoutError'))
     .mockRejectedValueOnce(transport)
   for (const kind of ['contract', 'timeout', 'transport']) {
-    expect(await gateway.lookup('abc')).toBeNull()
+    expect(await gateway.lookup('abc')).toEqual({ failure: kind })
     expect(console.warn).toHaveBeenLastCalledWith(expect.stringContaining(kind))
   }
   expect(console.warn).toHaveBeenLastCalledWith(expect.stringContaining('ECONNRESET'))
@@ -159,7 +190,7 @@ it('distinguishes a lost race from a database outage without making a charge', a
 })
 it('reconciles the due index by lookup only, preserving a concurrent winner', async () => {
   const o: Order = {
-    pk: 'k',
+    attemptId: 'k',
     reference: 'r',
     product: 'colina',
     amount: 500,
@@ -174,7 +205,7 @@ it('reconciles the due index by lookup only, preserving a concurrent winner', as
     .mockImplementationOnce(async () => ({ Item: o }))
     .mockImplementationOnce(() => Promise.reject(conflict))
     .mockImplementationOnce(async () => ({ Item: { ...o, status: 'APPROVED' } }))
-  provider.lookup.mockResolvedValueOnce(null)
+  provider.lookup.mockResolvedValueOnce({ failure: 'timeout' })
   await service.reconcile()
   expect(send).toHaveBeenCalledTimes(4)
   expect(provider.lookup).toHaveBeenCalledWith('p1')

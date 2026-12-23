@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { GetCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
 import { CheckoutService, Order, Payments } from '../../api/checkout'
+import { Sandbox } from '../../api/payments'
 import { Inventory, db, TableName } from '../../api/store'
 import { setup } from '../../api/seed'
 import { total, posters } from '../../shared/checkout'
@@ -148,11 +149,38 @@ it.each(['DECLINED', 'ERROR', 'VOIDED'] as const)(
     expect(await stock()).toBe(1)
   },
 )
+it.each([
+  [
+    422,
+    { type: 'INPUT_VALIDATION_ERROR', messages: { customer_email: ['invalid'] } },
+    'ERROR',
+    1,
+  ],
+  [422, { type: 'INPUT_VALIDATION_ERROR', messages: { reference: ['duplicate'] } }, 'REVIEW', 0],
+] as const)('settles %i %j once, even on replay', async (status, error, expected, remaining) => {
+  const transport = jest
+    .spyOn(global, 'fetch')
+    .mockResolvedValueOnce(Response.json({ error }, { status }))
+  try {
+    const sandbox = new Sandbox({ publicKey: 'test', secret: 'test', integrity: 'test' })
+    const checkout = new CheckoutService(dbStore, sandbox)
+    const key = randomUUID()
+    const first = await checkout.pay(key, input)
+    expect(first).toMatchObject({ value: { status: expected } })
+    expect(await checkout.pay(key, input)).toEqual(first)
+    expect(transport).toHaveBeenCalledTimes(1)
+    expect(await stock()).toBe(remaining)
+    expect(await record(key, 'delivery')).toBeUndefined()
+    expect(await record(key, 'payment')).not.toHaveProperty('attemptId')
+  } finally {
+    transport.mockRestore()
+  }
+})
 it.each([null, { currency: 'USD' }, { amount: 10 }, { reference: 'wrong' }])(
   'holds uncertain or unrelated responses %p',
   async (diff) => {
     provider.charge.mockImplementationOnce(async (o) =>
-      diff ? { ...payment(o), ...diff } : null,
+      diff ? { ...payment(o), ...diff } : { failure: 'timeout' },
     )
     const k = randomUUID()
     expect(await service.pay(k, input)).toMatchObject({ value: { status: 'REVIEW' } })
@@ -172,14 +200,14 @@ it('lets a fourth payment advance even when the first three reads keep failing',
     await db.send(
       new UpdateCommand({
         TableName,
-        Key: { pk: order.pk, sk: 'payment' },
+        Key: { pk: order.attemptId, sk: 'payment' },
         UpdateExpression: 'SET due=:at',
         ExpressionAttributeValues: { ':at': i + 1 },
       }),
     )
   }
   const last = orders[3]
-  const jammed = new Set(orders.slice(0, 3).map((o) => o.pk))
+  const jammed = new Set(orders.slice(0, 3).map((o) => o.attemptId))
   const read = dbStore.read.bind(dbStore)
   const spy = jest.spyOn(dbStore, 'read').mockImplementation(async (pk) => {
     if (jammed.has(pk)) throw Error('temporary read failure')
@@ -191,9 +219,9 @@ it('lets a fourth payment advance even when the first three reads keep failing',
     await service.reconcile()
     expect(provider.lookup).not.toHaveBeenCalled()
     await service.reconcile()
-    await dbStore.defer(last.pk, 4)
-    expect(await read(last.pk)).toMatchObject({ status: 'APPROVED' })
-    expect((await dbStore.fulfillment(last.pk))?.delivery?.state).toBe('ASSIGNED')
+    await dbStore.defer(last.attemptId, 4)
+    expect(await read(last.attemptId)).toMatchObject({ status: 'APPROVED' })
+    expect((await dbStore.fulfillment(last.attemptId))?.delivery?.state).toBe('ASSIGNED')
     for (const pk of jammed)
       expect(await read(pk)).toMatchObject({ status: 'PENDING', checks: 1 })
     expect(provider.charge).toHaveBeenCalledTimes(4)
@@ -217,17 +245,17 @@ it('recovers after closing the browser and tolerates a duplicate status update',
   await service.check(k)
   expect(provider.lookup).not.toHaveBeenCalled()
   const clock = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 10000)
-  provider.lookup.mockResolvedValueOnce(null)
+  provider.lookup.mockResolvedValueOnce({ failure: 'timeout' })
   await service.reconcile()
-  expect(await dbStore.read(o.pk)).toMatchObject({ status: 'PENDING', checks: 2 })
+  expect(await dbStore.read(o.attemptId)).toMatchObject({ status: 'PENDING', checks: 2 })
   clock.mockReturnValue(Date.now() + 10000)
   provider.lookup
     .mockImplementationOnce(async () => {
-      expect(await service.refresh(o.pk)).toMatchObject({ status: 'APPROVED' })
+      expect(await service.refresh(o.attemptId)).toMatchObject({ status: 'APPROVED' })
       return payment(o, 'DECLINED')
     })
     .mockResolvedValueOnce(payment(o))
-  expect(await service.refresh(o.pk)).toMatchObject({ status: 'APPROVED', checks: 3 })
+  expect(await service.refresh(o.attemptId)).toMatchObject({ status: 'APPROVED', checks: 3 })
   expect(provider.lookup.mock.calls).toEqual([[o.remote], [o.remote], [o.remote]])
   expect(provider.charge).toHaveBeenCalledTimes(1)
   expect(await service.check(k)).toMatchObject({ value: { status: 'APPROVED' } })
@@ -243,12 +271,12 @@ it('expires a lost response to manual review and stops polling', async () => {
   await db.send(
     new UpdateCommand({
       TableName,
-      Key: { pk: o.pk, sk: 'payment' },
+      Key: { pk: o.attemptId, sk: 'payment' },
       UpdateExpression: 'SET checks=:limit, due=:now',
       ExpressionAttributeValues: { ':limit': 16, ':now': 1 },
     }),
   )
-  provider.lookup.mockResolvedValue(null)
+  provider.lookup.mockResolvedValue({ failure: 'unconfirmed' })
   expect(await service.check(k)).toMatchObject({ value: { status: 'REVIEW' } })
 })
 it('conserves every unit after each prefix of a mixed event history', async () => {
@@ -267,7 +295,7 @@ it('conserves every unit after each prefix of a mixed event history', async () =
   for (const state of history) {
     const id = randomUUID()
     provider.charge.mockImplementationOnce(async (o) =>
-      state === 'REVIEW' ? null : payment(o, state),
+      state === 'REVIEW' ? { failure: 'transport' } : payment(o, state),
     )
     const first = await service.pay(id, input)
     expect(first).toMatchObject({ value: { status: state } })

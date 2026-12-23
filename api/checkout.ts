@@ -37,7 +37,7 @@ export const request = z.strictObject({
   personal: consent,
 })
 export type Order = Receipt & {
-  pk: string
+  attemptId: string
   fingerprint: string
   remote?: string
   due?: number
@@ -56,17 +56,19 @@ type Fulfillment = {
 }
 export interface Store {
   catalog(): Promise<Product[]>
-  fulfillment(pk: string): Promise<Fulfillment | undefined>
-  read(pk: string): Promise<Order | 'CLOSED' | undefined>
-  closeIfMissing(pk: string): Promise<void>
+  fulfillment(attemptId: string): Promise<Fulfillment | undefined>
+  read(attemptId: string): Promise<Order | 'CLOSED' | undefined>
+  closeIfMissing(attemptId: string): Promise<void>
   reserve(o: Order, p: Product, c: Checkout['customer']): Promise<boolean>
   save(o: Order, next: Order): Promise<Order>
-  due(now: number): Promise<{ pk: string; due: number }[]>
-  defer(pk: string, due: number): Promise<void>
+  due(now: number): Promise<{ attemptId: string; due: number }[]>
+  defer(attemptId: string, due: number): Promise<void>
 }
+export type PaymentReply =
+  Payment | { failure: 'refused' | 'timeout' | 'transport' | 'contract' | 'unconfirmed' }
 export interface Payments {
-  charge(order: Order, input: Checkout): Promise<Payment | null>
-  lookup(id: string): Promise<Payment | null>
+  charge(order: Order, input: Checkout): Promise<PaymentReply>
+  lookup(id: string): Promise<PaymentReply>
 }
 export type Failure = 'INVALID' | 'MISSING' | 'SOLD_OUT' | 'CHANGED' | 'REUSED' | 'CLOSED'
 type Result<T> = { ok: true; value: T } | { ok: false; error: Failure }
@@ -97,69 +99,75 @@ export class CheckoutService {
       return product ? [{ ...product, name, description: caption }] : []
     })
   }
+  private async reserve(attemptId: string, input: Checkout) {
+    const fingerprint = hash(JSON.stringify(input))
+    const product = (await this.store.catalog()).find((p) => p.id === input.product)
+    const existing = async (otherwise: Failure) => {
+      const prior = await this.store.read(attemptId)
+      if (prior === 'CLOSED') return fail('CLOSED')
+      if (!prior) return fail(otherwise)
+      return fingerprint === prior.fingerprint
+        ? success({ order: prior, created: false })
+        : fail('REUSED')
+    }
+    if (!product) return existing('MISSING')
+    if (total(product) !== input.quoted) return existing('CHANGED')
+    const order: Order = {
+      attemptId,
+      product: product.id,
+      status: 'PENDING',
+      amount: total(product),
+      fingerprint,
+      checks: 0,
+      reference: randomUUID(),
+      due: Date.now() + 30000,
+    }
+    const reserved = await this.store.reserve(order, product, input.customer)
+    if (reserved) return success({ order, created: true })
+    return existing('SOLD_OUT')
+  }
   async pay(k: unknown, data: unknown) {
     const parsed = request.safeParse(data)
     if (!parsed.success) return fail('INVALID')
     const input = parsed.data
-    const fingerprint = hash(JSON.stringify(input))
-    const held = await andThen(key(k), async (pk) => {
-      const product = (await this.store.catalog()).find((p) => p.id === input.product)
-      const existing = async (otherwise: Failure) => {
-        const prior = await this.store.read(pk)
-        if (prior === 'CLOSED') return fail('CLOSED')
-        if (!prior) return fail(otherwise)
-        return fingerprint === prior.fingerprint
-          ? success({ order: prior, created: false })
-          : fail('REUSED')
-      }
-      if (!product) return existing('MISSING')
-      if (total(product) !== input.quoted) return existing('CHANGED')
-      const order: Order = {
-        pk,
-        product: product.id,
-        status: 'PENDING',
-        amount: total(product),
-        fingerprint,
-        checks: 0,
-        reference: randomUUID(),
-        due: Date.now() + 30000,
-      }
-      const reserved = await this.store.reserve(order, product, input.customer)
-      if (reserved) return success({ order, created: true })
-      return existing('SOLD_OUT')
+    const held = await andThen(key(k), (attemptId) => this.reserve(attemptId, input))
+    return andThen(held, async ({ order, created }) => {
+      if (!created) return receipt(order)
+      const reply = await this.payments.charge(order, input)
+      return receipt(await this.apply(order, reply))
     })
-    return andThen(held, async ({ order, created }) =>
-      created
-        ? receipt(await this.apply(order, await this.payments.charge(order, input)))
-        : receipt(order),
-    )
   }
   async fulfillment(k: unknown) {
-    return andThen(key(k), async (pk) => {
-      const info = await this.store.fulfillment(pk)
+    return andThen(key(k), async (attemptId) => {
+      const info = await this.store.fulfillment(attemptId)
       return info ? success(info) : fail('MISSING')
     })
   }
   async check(k: unknown, options: unknown = {}) {
     const request = recovery.safeParse(options)
     if (!request.success) return fail('INVALID')
-    return andThen(key(k), async (pk) => {
-      if (request.data.closeIfMissing) await this.store.closeIfMissing(pk)
-      const o = await this.refresh(pk)
+    return andThen(key(k), async (attemptId) => {
+      if (request.data.closeIfMissing) await this.store.closeIfMissing(attemptId)
+      const o = await this.refresh(attemptId)
       if (o === 'CLOSED') return fail('CLOSED')
       return o ? receipt(o) : fail('MISSING')
     })
   }
-  async refresh(pk: string) {
-    const o = await this.store.read(pk)
+  async refresh(attemptId: string) {
+    const o = await this.store.read(attemptId)
     if (typeof o !== 'object' || o.status !== 'PENDING' || !o.due || o.due > Date.now()) return o
-    return this.apply(o, o.remote ? await this.payments.lookup(o.remote) : null)
+    return this.apply(
+      o,
+      o.remote ? await this.payments.lookup(o.remote) : { failure: 'unconfirmed' },
+    )
   }
-  private async apply(o: Order, p: Payment | null) {
+  private async apply(o: Order, p: PaymentReply) {
     let status: Status = 'REVIEW'
     let remote = o.remote
-    if (
-      p &&
+    if ('failure' in p) {
+      if (remote) status = 'PENDING'
+      else if (p.failure === 'refused') status = 'ERROR'
+    } else if (
       p.reference === o.reference &&
       p.amount === o.amount &&
       p.currency === 'COP' &&
@@ -167,7 +175,7 @@ export class CheckoutService {
     ) {
       status = p.status
       remote = p.id
-    } else if (!p && remote) status = 'PENDING'
+    }
     const checks = o.checks + 1
     if (status === 'PENDING' && checks > 16) status = 'REVIEW'
     const due =
@@ -184,14 +192,14 @@ export class CheckoutService {
     if (!batch.length) return
     let failed = 0
     let notDeferred = 0
-    for (const { pk, due } of batch) {
+    for (const { attemptId, due } of batch) {
       try {
-        await this.refresh(pk)
+        await this.refresh(attemptId)
       } catch {
         failed++
         // A broken order must not occupy the first page on every run.
         try {
-          await this.store.defer(pk, due)
+          await this.store.defer(attemptId, due)
         } catch {
           notDeferred++
         }

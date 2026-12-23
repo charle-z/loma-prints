@@ -155,7 +155,11 @@ figcaption {
   margin-right: var(--pad);
 }
 .selector span {
-  display: none;
+  display: block;
+  font-size: 12px;
+  text-align: center;
+  margin-top: 2px;
+  white-space: nowrap;
 }
 .selector button {
   font-weight: 500;
@@ -166,7 +170,7 @@ figcaption {
 .selector img {
   display: block;
   object-fit: cover;
-  width: 48px;
+  width: 100%;
   height: 43px;
   padding-bottom: 3px;
   border-bottom: 3px solid transparent;
@@ -568,6 +572,7 @@ input::placeholder {
   }
   .selector span {
     display: inline;
+    font-size: inherit;
   }
   .selector img {
     width: 100px;
@@ -597,7 +602,7 @@ input::placeholder {
     padding-top: 16px;
   }
 }
-@media (max-width: 550px) and (max-height: 700px) {
+@media (max-width: 550px) and (max-height: 700px), (min-width: 600px) and (max-height: 460px) {
   .description {
     padding-top: 6px;
   }
@@ -637,8 +642,8 @@ input::placeholder {
   .selector {
     gap: 3px;
   }
-  .selector img {
-    width: 42px;
+  .selector span {
+    font-size: 11px;
   }
   .issuer {
     font-size: 13px;
@@ -654,5 +659,60 @@ input::placeholder {
   }
   dialog {
     max-height: 100dvh;
+  }
+}
+@media (max-width: 355px) and (max-height: 600px) {
+  .photo {
+    max-height: 26dvh;
+    object-fit: contain;
+  }
+}
+@media (min-width: 600px) and (max-height: 460px) {
+  header {
+    height: 48px;
+  }
+  main {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 18px;
+    margin-inline: 3vw;
+    max-width: none;
+  }
+  .gallery,
+  figure {
+    display: block;
+  }
+  .photo {
+    max-height: 53dvh;
+    object-fit: contain;
+  }
+  figcaption {
+    margin: 5px 0;
+    text-align: center;
+  }
+  .license {
+    display: inline;
+    margin-left: 6px;
+  }
+  .selector {
+    justify-content: center;
+    margin: 0;
+  }
+  .description {
+    padding: 0;
+  }
+  h1 {
+    font-size: 28px;
+  }
+  .stock {
+    margin: 0;
+  }
+  .description dl {
+    margin-block: 7px;
+  }
+  .description .cta {
+    font-size: 15px;
+    min-height: 46px;
+    padding: 10px 13px;
   }
 }
