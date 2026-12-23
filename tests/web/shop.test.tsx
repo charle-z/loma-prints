@@ -191,6 +191,8 @@ it('never preserves a card accidentally entered as an address', async () => {
   fields()
   type('address', '4242 4242 4242 4242')
   expect(JSON.stringify(sessionStorage)).not.toContain('4242')
+  expect(draft()).toMatchObject({ city: 'Cali', name: 'Carlos Prueba', email: 'qa@example.org' })
+  expect(draft()).not.toHaveProperty('address')
   await click('Revisar compra')
   expect(await screen.findByRole('alert')).toHaveTextContent('entrega')
   expect(gateway).not.toHaveBeenCalled()

@@ -27,7 +27,7 @@ const shippingErrors = {
   name: 'Revisa el nombre. Escribe al menos dos caracteres.',
   city: 'Revisa la ciudad. Escribe al menos dos caracteres.',
   address:
-    'Revisa la dirección de entrega. Usa al menos dos caracteres y evita números de tarjeta.',
+    'Escribe solo la dirección de entrega, sin teléfono ni datos de tarjeta. Usa al menos dos caracteres.',
 }
 type Props = {
   product: Product
@@ -144,12 +144,11 @@ export function Fields({ product, gateway, review, expired }: Props) {
         if (!(target instanceof HTMLInputElement || target instanceof HTMLSelectElement)) return
         if (target.name === problem?.field) show('')
         if (!['name', 'email', 'address', 'city', 'installments'].includes(target.name)) return
-        const person = shipping(e.currentTarget)
-        const installments = Number(get(e.currentTarget, 'installments'))
-        remember(
-          state,
-          Object.values(person).some(looksLikeCard) ? undefined : { ...person, installments },
+        const safeFields = Object.entries(shipping(e.currentTarget)).filter(
+          ([, value]) => !looksLikeCard(value),
         )
+        const installments = Number(get(e.currentTarget, 'installments'))
+        remember(state, { ...Object.fromEntries(safeFields), installments })
       }}
     >
       <h2 id="heading" tabIndex={-1}>
