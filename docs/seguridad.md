@@ -4,17 +4,19 @@ La tienda solo admite las tarjetas ficticias que aparecen en la ayuda. No se deb
 
 ## Qué pasa con cada dato
 
-| Dato                                 | En el navegador                                                                                                                                | En el servidor de la tienda                                                                               |
-| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| Número de tarjeta                    | Se muestra al escribir. Al salir quedan visibles los últimos cuatro dígitos si está completo. Solo admite los dos números de ejemplo.          | La compra no acepta una propiedad de tarjeta sin tokenizar.                                               |
-| Código de seguridad, fecha y titular | Solo se usan para tokenizar con el proveedor. Se vacían los controles al iniciar ese envío. El código se captura oculto.                       | Fuera del contrato, la base de datos y los registros de aplicación.                                       |
-| Token y aceptaciones                 | Memoria temporal de la compra, sin guardarlos en el borrador de entrega.                                                                       | Se envían al proveedor. El intento conserva una huella del contenido para detectar reuso con otros datos. |
-| Nombre, correo, ciudad, dirección    | Borrador por pestaña con número de cuotas durante 15 minutos. Sin cifrado frente a scripts del mismo origen. El plazo limita su reutilización. | Datos sintéticos de cliente con vencimiento a siete días. La eliminación de DynamoDB es asíncrona.        |
-| Referencia y clave de recuperación   | El comprobante muestra la referencia. La clave aleatoria queda en la pestaña tras enviar. Mantenerla privada.                                  | Se consulta por la huella de la clave. El comprobante nunca incluye el domicilio.                         |
+| Dato                                 | En el navegador                                                                                                                                         | En el servidor de la tienda                                                                               |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Número de tarjeta                    | Se muestra al escribir. Al salir o tras 10 segundos sin editar solo se ven los últimos cuatro si está completo. Solo admite los dos números de ejemplo. | La compra no acepta una propiedad de tarjeta sin tokenizar.                                               |
+| Código de seguridad, fecha y titular | Solo se usan para tokenizar con el proveedor. Se vacían los controles al iniciar ese envío. El código se captura oculto.                                | Fuera del contrato, la base de datos y los registros de aplicación.                                       |
+| Token y aceptaciones                 | Memoria temporal de la compra, sin guardarlos en el borrador de entrega.                                                                                | Se envían al proveedor. El intento conserva una huella del contenido para detectar reuso con otros datos. |
+| Nombre, correo, ciudad, dirección    | Borrador por pestaña con número de cuotas durante 15 minutos por paso. Sin cifrado frente a scripts del mismo origen. El plazo limita su reutilización. | Datos sintéticos de cliente con vencimiento a siete días. La eliminación de DynamoDB es asíncrona.        |
+| Referencia y clave de recuperación   | El comprobante muestra la referencia. La clave aleatoria queda en la pestaña tras enviar. Mantenerla privada.                                           | Se consulta por la huella de la clave. El comprobante nunca incluye el domicilio.                         |
 
-Al salir del campo, cambiar de ventana u ocultar la pestaña, el formulario sustituye los dígitos por viñetas y conserva el número en memoria para corregirlo o enviarlo a tokenizar. Si está incompleto, oculta todos los dígitos. Volver al campo mantiene la máscara hasta la siguiente edición. La máscara solo protege la visualización. El código de la página puede acceder al número hasta que se limpia.
+Tras diez segundos sin editar el número, al salir del campo, cambiar de ventana u ocultar la pestaña, el formulario sustituye los dígitos por viñetas y conserva el número en memoria para corregirlo o enviarlo a tokenizar. Si está incompleto, oculta todos los dígitos. Volver al campo mantiene la máscara hasta la siguiente edición. La máscara solo protege la visualización. El código de la página puede acceder al número hasta que se limpia.
 
-Tras cinco minutos sin cambios en el formulario, se borran el número, el código de seguridad, el vencimiento y el titular. Se comprueba también el plazo al recuperar la visibilidad de la pestaña. Al abandonar la página se limpian esos campos antes de que el navegador pueda restaurarla. La dirección y las cuotas siguen las reglas del borrador. Los cinco minutos son una decisión de la demo. Ver [PCI SSC, visualización del número de tarjeta](https://www.pcisecuritystandards.org/faqs/1071/).
+Tras cinco minutos sin cambios en el formulario, se borran el número, el código de seguridad, el vencimiento y el titular. Se comprueba también el plazo al recuperar la visibilidad de la pestaña. Al abandonar la página se limpian esos campos antes de que el navegador pueda restaurarla.
+
+El formulario y el resumen tienen un plazo de 15 minutos cada uno. Recargar o escribir conserva el vencimiento del paso. Al vencer se descartan el borrador y el token, incluso si el tokenizador responde tarde. Los pagos ya enviados conservan la clave de recuperación. Estos plazos son decisiones de la demo. Ver [PCI SSC, visualización del número de tarjeta](https://www.pcisecuritystandards.org/faqs/1071/).
 
 La protección de campos de entrega ante un número pegado por accidente es una comprobación adicional de formato. No sustituye las reglas de manejo de datos. El navegador puede conservar copias transitorias en memoria. El código de la tienda se ejecuta en una página que captura datos y por eso la tokenización por sí sola no excluye esa página del alcance de PCI DSS.
 
@@ -37,11 +39,15 @@ Es una comprobación externa del contenido recibido. No observa todas las sesion
 
 ## Decisiones de la demo
 
-Los grupos de registros usan el cifrado del servicio y la tabla usa la clave administrada por AWS. Trivy recomienda claves administradas por el cliente y trazas de X-Ray. Para este volumen se conservan los identificadores de petición, métricas y registros de siete días. La aplicación no necesita administrar claves propias ni enviar segmentos de trazas. Al pasar a un entorno de pagos reales habría que revisar ambas decisiones con el responsable de seguridad.
+DynamoDB y el parámetro SecureString usan claves de AWS KMS administradas por AWS. La función exige un parámetro cifrado y evita incluir fragmentos del valor en errores de configuración. [CloudWatch Logs](https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/encrypt-log-data-kms.html) usa el cifrado predeterminado del servicio. No se aprovisionaron claves propias ni trazas de X-Ray.
+
+Los 400 días de retención cubren el plazo de diseño de los registros, pero por sí solos no demuestran cobertura de auditoría, revisión diaria ni protección contra borrado. El borrador, los datos de entrega y los registros operativos tienen plazos distintos.
 
 El contenedor de pruebas se ejecuta una vez y termina con el resultado de la suite. Se comprueba el arranque de la base y del servidor antes de los recorridos. Por eso no se define una sonda Docker periódica de salud. Los avisos bajos permanecen visibles en el análisis local.
 
 ## Qué quedaría para operación real
+
+El límite de solicitudes de la etapa no inspecciona ataques. [API Gateway HTTP API](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-vs-rest.html) no admite asociar AWS WAF directamente. Para pagos reales habría que validar una protección de aplicaciones web en la entrada y evitar el acceso directo al origen.
 
 Antes de aceptar dinero habría que acordar el alcance con el adquirente, considerar campos alojados por el proveedor, mantener inventario y autorización de scripts por cambio, separar permisos de aprobación y despliegue, ampliar la supervisión a la página en ejecución y probar la respuesta ante incidentes, y validar retención, protección de datos, registros, controles de acceso y revisiones periódicas. No se declara conformidad ni certificación.
 

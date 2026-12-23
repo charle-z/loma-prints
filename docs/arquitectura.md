@@ -11,10 +11,13 @@ flowchart LR
     S["Programador · cada 5 min"] -->|Reconciliar sin repetir el cobro| F
     F -->|IAM · consulta y escritura condicional| D[("DynamoDB · inventario y pedidos")]
     F -->|GetParameter · arranque| K["Parameter Store · SecureString"]
-    F -->|Estado, duración, referencia aleatoria| L["CloudWatch Logs · 7 días"]
-    G --> M["Métricas de errores y latencia"]
-    F --> M
-    U["AWS Budgets · gasto mensual"] -->|50 y 100 por ciento| E["Correo privado de alertas"]
+    F -->|Estado y duración| L["CloudWatch Logs · 400 días"]
+    G -->|Accesos| L
+    L -->|Eventos de atención| M["Métricas operativas"]
+    G --> M
+    M -->|Tres alarmas| T["AWS User Notifications"]
+    T -->|Requiere confirmar suscripción| E["Correo privado de alertas"]
+    U["AWS Budgets · gasto mensual"] -->|50 y 100 por ciento| E
   end
   F -->|Token, referencia, monto y firma| P
 ```
@@ -65,8 +68,12 @@ Se configura una ventana de recuperación de un día en DynamoDB. Si hay que res
 
 Para esta escala una sola función sirve los archivos y la API. Aprovecha HTTPS administrado, la misma política y el mismo origen. Se paga una invocación por archivo incluso si el proceso necesita arrancar en frío. Medir latencia y solicitudes estáticas antes de añadir una distribución CDN. El programador recupera operaciones con pestaña cerrada. Un cambio en el banco no modifica DynamoDB por sí mismo.
 
-El registro de acceso de la API conserva siete días de identificadores de solicitud, estado HTTP y latencia. Tanto los registros como las copias continuas pueden generar cargos.
+Los registros de la API y de la función se conservan 400 días. Cada acceso incluye hora, identificador de solicitud, método, estado HTTP y latencia. El formato omite ruta, cuerpo y cabeceras. La ampliación del plazo no recupera registros ya eliminados. El almacenamiento y las copias continuas pueden generar cargos.
 
-Hay tres alarmas en la consola de CloudWatch. En periodos de cinco minutos se vigila si la API da un error 5xx, si alguna respuesta supera ocho segundos y si aparece un evento de atención. El filtro de registros agrupa errores de transporte o contrato, pagos en revisión, fallos de conciliación y pedidos cuya consulta tiene diez minutos de retraso. La métrica carece de dimensiones por cliente o pedido. Son umbrales de la demo. Un periodo sin datos no dispara la alarma ni demuestra que el programador siga activo. Solo el presupuesto tiene notificaciones por correo.
+Hay tres alarmas en la consola de CloudWatch. En periodos de cinco minutos se vigila si la API da un error 5xx, si alguna respuesta supera ocho segundos y si aparece un evento de atención. El filtro de registros agrupa errores de transporte o contrato, pagos en revisión, fallos de conciliación y pedidos cuya consulta tiene diez minutos de retraso. La métrica carece de dimensiones por cliente o pedido. Son umbrales de la demo. Un periodo sin datos no dispara la alarma ni demuestra que el programador siga activo.
+
+AWS User Notifications filtra los cambios a ALARM por el nombre de las tres alarmas de esta tienda y la región del despliegue. Recibe los eventos desde EventBridge, por lo que las alarmas no necesitan acciones directas. El [servicio cifra los avisos](https://docs.aws.amazon.com/notifications/latest/userguide/data-protection.html) en reposo. La región donde se procesan las notificaciones es una configuración compartida de la cuenta y se administra fuera de la plantilla.
+
+Comprobar la regla de eventos, la asociación del correo y su activación. Validar la recepción con un simulacro controlado antes de depender del aviso. El presupuesto utiliza su propio canal.
 
 Usar las métricas integradas de la etapa y de la función. Seguir 5xx, duración, throttles, invocaciones y errores. Separar la duración del proveedor del tiempo total. Los eventos de aplicación incluyen únicamente campos explícitos, sin cuerpos ni cabeceras. Buscar estados REVIEW para investigar pagos ambiguos. Las alertas de gasto se actualizan con retraso y no cortan el tráfico. Para retirar la demo, verificar los pendientes, retirar el stack y eliminar únicamente el parámetro y los artefactos de esta demo.
