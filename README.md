@@ -38,10 +38,10 @@ Las pruebas usan una base en memoria y simulan la pasarela. No requieren credenc
 
 | Área     | Casos | Sentencias |   Ramas | Funciones |  Líneas |
 | -------- | ----: | ---------: | ------: | --------: | ------: |
-| API      |    37 |    92,13 % | 85,84 % |   92,10 % | 93,22 % |
-| Interfaz |    37 |    94,52 % | 89,91 % |   94,95 % | 96,37 % |
+| API      |    37 |    92,17 % | 85,84 % |   92,10 % | 93,26 % |
+| Interfaz |    38 |    94,54 % | 90,88 % |   95,23 % | 96,20 % |
 
-Pasaron 74 pruebas unitarias, 20 de integración y 21 de navegador en Chromium, Firefox y WebKit. El benchmark también comprueba que cuatro envíos con la misma clave generen un solo cobro y que, si cuatro compradores piden la última unidad, solo uno la obtenga.
+Pasaron 75 pruebas unitarias, 20 de integración y 21 de navegador en Chromium, Firefox y WebKit. El benchmark también comprueba que cuatro envíos con la misma clave generen un solo cobro y que, si cuatro compradores piden la última unidad, solo uno la obtenga.
 
 Si DynamoDB cancela la escritura por `TransactionConflict`, se reintenta solo esa escritura hasta dos veces. El cobro queda fuera del reintento.
 
