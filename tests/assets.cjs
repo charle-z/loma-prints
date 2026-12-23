@@ -32,6 +32,8 @@ async function verify() {
       {},
     )
     assert.equal(res.statusCode, 200, path)
+    if (path.endsWith('.webp'))
+      assert.equal(res.headers['cache-control'], 'public, max-age=86400')
     assert.equal(res.isBase64Encoded, true, path)
     assert(Buffer.from(res.body, 'base64').equals(readFileSync('site' + path)), path)
   }

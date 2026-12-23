@@ -14,7 +14,6 @@ import { NestFactory } from '@nestjs/core'
 import { json, static as assets } from 'express'
 import helmet from 'helmet'
 import { CheckoutService, Failure } from './checkout'
-import { baseURL } from './payments'
 import type { Response } from 'express'
 const errors = {
   MISSING: 404,
@@ -28,7 +27,11 @@ function unwrap<T>(out: { ok: true; value: T } | { ok: false; error: Failure }) 
   if (!out.ok) throw new HttpException({ code: out.error }, errors[out.error])
   return out.value
 }
-export async function application(service: CheckoutService, publicKey: string, site?: string) {
+export async function application(
+  service: CheckoutService,
+  { publicKey, baseURL }: { publicKey: string; baseURL: string },
+  site?: string,
+) {
   @Controller('api')
   class CheckoutController {
     @Get('products') async products() {
@@ -95,7 +98,13 @@ export async function application(service: CheckoutService, publicKey: string, s
   app.use(json({ limit: '16kb', strict: true }))
   if (site) {
     app.use('/assets', assets(site + '/assets', { maxAge: '1y', immutable: true }))
-    app.use(assets(site, { maxAge: 0 }))
+    app.use(
+      assets(site, {
+        setHeaders(res, path) {
+          if (path.endsWith('.webp')) res.setHeader('Cache-Control', 'public, max-age=86400')
+        },
+      }),
+    )
   }
   await app.init()
   return app

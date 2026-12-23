@@ -17,7 +17,7 @@ const approved: Payment = {
   reference: seed.reference,
   id: 'bank',
   status: 'APPROVED',
-  amount_in_cents: seed.amount,
+  amount: seed.amount,
   currency: 'COP',
 }
 function fixture(o: Order, answer: Payment | null) {
@@ -43,15 +43,13 @@ it.each(['APPROVED', 'DECLINED', 'ERROR', 'VOIDED', 'REVIEW'] as const)(
     expect(store.save).not.toHaveBeenCalled()
   },
 )
-it.each([
-  { reference: 'different' },
-  { currency: 'USD' },
-  { id: 'unknown' },
-  { amount_in_cents: 1 },
-])('checks every field before approving %p', async (other) => {
-  const { service } = fixture(seed, { ...approved, ...other })
-  expect(await service.check(randomUUID())).toMatchObject({ value: { status: 'REVIEW' } })
-})
+it.each([{ reference: 'different' }, { currency: 'USD' }, { id: 'unknown' }, { amount: 1 }])(
+  'checks every field before approving %p',
+  async (other) => {
+    const { service } = fixture(seed, { ...approved, ...other })
+    expect(await service.check(randomUUID())).toMatchObject({ value: { status: 'REVIEW' } })
+  },
+)
 it('never charges while recovering a reservation with no external identifier', async () => {
   const { service, payments } = fixture({ ...seed, remote: undefined }, null)
   expect(await service.check(randomUUID())).toMatchObject({ value: { status: 'REVIEW' } })

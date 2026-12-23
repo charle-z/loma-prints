@@ -66,7 +66,17 @@ it('signs requests, bounds failures, and never automatically retries a charge', 
   }
   const send = jest
     .spyOn(global, 'fetch')
-    .mockResolvedValueOnce(Response.json({ data: payment(o) }))
+    .mockResolvedValueOnce(
+      Response.json({
+        data: {
+          id: 'p1',
+          status: 'APPROVED',
+          currency: 'COP',
+          reference: o.reference,
+          amount_in_cents: o.amount,
+        },
+      }),
+    )
     .mockResolvedValueOnce(new Response('', { status: 503 }))
     .mockRejectedValueOnce(Error('offline'))
   expect(await gateway.charge(o, input)).toEqual(payment(o))
