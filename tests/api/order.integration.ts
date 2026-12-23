@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { GetCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
-import { CheckoutService, Order, Payments } from '../../api/checkout'
+import { CheckoutService } from '../../api/checkout'
+import type { Order, Payments } from '../../api/ports'
 import { Sandbox } from '../../api/payments'
 import { Inventory, db, TableName } from '../../api/store'
 import { setup } from '../../api/seed'
@@ -20,8 +21,8 @@ const record = async (k: string, sk: string) =>
   (await db.send(new GetCommand({ TableName, Key: { pk: hashed(k), sk } }))).Item
 const savedOrder = async (k: string) => {
   const o = await dbStore.read(hashed(k))
-  if (!o || o === 'CLOSED') throw Error('Expected a reserved order')
-  return o
+  if (!o.ok) throw Error('Expected a reserved order')
+  return o.value
 }
 const stock = async () => (await dbStore.catalog()).find((p) => p.id === 'colina')!.stock
 const reset = async (n: number) =>
@@ -230,10 +231,13 @@ it('lets a fourth payment advance even when the first three reads keep failing',
     expect(provider.lookup).not.toHaveBeenCalled()
     await service.reconcile()
     await dbStore.defer(last.attemptId, 4)
-    expect(await read(last.attemptId)).toMatchObject({ status: 'APPROVED' })
-    expect((await dbStore.fulfillment(last.attemptId))?.delivery?.state).toBe('ASSIGNED')
+    expect(await read(last.attemptId)).toMatchObject({ ok: true, value: { status: 'APPROVED' } })
+    expect(await dbStore.fulfillment(last.attemptId)).toMatchObject({
+      ok: true,
+      value: { delivery: { state: 'ASSIGNED' } },
+    })
     for (const pk of jammed)
-      expect(await read(pk)).toMatchObject({ status: 'PENDING', checks: 1 })
+      expect(await read(pk)).toMatchObject({ ok: true, value: { status: 'PENDING', checks: 1 } })
     expect(provider.charge).toHaveBeenCalledTimes(4)
     expect(provider.lookup).toHaveBeenCalledTimes(1)
     expect(await stock()).toBe(0)
@@ -257,15 +261,24 @@ it('recovers after closing the browser and tolerates a duplicate status update',
   const clock = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 10000)
   provider.lookup.mockResolvedValueOnce({ ok: false, error: 'timeout' })
   await service.reconcile()
-  expect(await dbStore.read(o.attemptId)).toMatchObject({ status: 'PENDING', checks: 2 })
+  expect(await dbStore.read(o.attemptId)).toMatchObject({
+    ok: true,
+    value: { status: 'PENDING', checks: 2 },
+  })
   clock.mockReturnValue(Date.now() + 10000)
   provider.lookup
     .mockImplementationOnce(async () => {
-      expect(await service.refresh(o.attemptId)).toMatchObject({ status: 'APPROVED' })
+      expect(await service.refresh(o.attemptId)).toMatchObject({
+        ok: true,
+        value: { status: 'APPROVED' },
+      })
       return payment(o, 'DECLINED')
     })
     .mockResolvedValueOnce(payment(o))
-  expect(await service.refresh(o.attemptId)).toMatchObject({ status: 'APPROVED', checks: 3 })
+  expect(await service.refresh(o.attemptId)).toMatchObject({
+    ok: true,
+    value: { status: 'APPROVED', checks: 3 },
+  })
   expect(provider.lookup.mock.calls).toEqual([[o.remote], [o.remote], [o.remote]])
   expect(provider.charge).toHaveBeenCalledTimes(1)
   expect(await service.check(k)).toMatchObject({ value: { status: 'APPROVED' } })

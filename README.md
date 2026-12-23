@@ -38,8 +38,8 @@ Las pruebas usan una base en memoria y simulan la pasarela. No requieren credenc
 
 | Área     | Casos | Sentencias |   Ramas | Funciones |  Líneas |
 | -------- | ----: | ---------: | ------: | --------: | ------: |
-| API      |    37 |    92,02 % | 86,40 % |   92,00 % | 93,12 % |
-| Interfaz |    37 |    94,44 % | 90,08 % |   94,87 % | 96,30 % |
+| API      |    37 |    92,13 % | 85,84 % |   92,10 % | 93,22 % |
+| Interfaz |    37 |    94,52 % | 89,91 % |   94,95 % | 96,37 % |
 
 Pasaron 74 pruebas unitarias, 20 de integración y 21 de navegador en Chromium, Firefox y WebKit. El benchmark también comprueba que cuatro envíos con la misma clave generen un solo cobro y que, si cuatro compradores piden la última unidad, solo uno la obtenga.
 
@@ -71,7 +71,7 @@ Para comprar en Postman sigue los [seis pasos del sandbox](docs/operacion.md#con
 
 El índice `due-index` permite buscar pagos pendientes de revisión. Los registros de cliente y entrega se marcan para eliminación a los siete días.
 
-El [adaptador de inventario](api/store.ts) guarda el pago junto con la reserva. El [adaptador de pagos](api/payments.ts) distingue un rechazo de una respuesta incierta. Si falla un paso, el servicio interrumpe la secuencia antes del siguiente efecto.
+Los [puertos](api/ports.ts) definen qué puede devolver cada operación. Si hay un conflicto en la [reserva](api/store.ts), el servicio consulta el intento. Si el pedido coincide, devuelve el recibo anterior sin llamar otra vez a la [pasarela](api/payments.ts). Si la misma clave identifica una compra distinta, la rechaza.
 
 ## Despliegue
 

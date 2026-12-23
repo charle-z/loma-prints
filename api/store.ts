@@ -9,7 +9,7 @@ import {
   TransactWriteCommand,
   PutCommand,
 } from '@aws-sdk/lib-dynamodb'
-import type { Order, Store, StockEffect } from './checkout'
+import { Order, Store, StockEffect, success, fail } from './ports'
 import { Product, Shipping, type posters } from '../shared/checkout'
 export const TableName = process.env.TABLE || 'loma-local'
 const client = new DynamoDBClient(
@@ -85,21 +85,21 @@ export class Inventory implements Store {
     )
     const now = Math.floor(Date.now() / 1000)
     const active = Items.filter((x) => x.sk !== 'payment' && x.expires > now)
-    if (!active.length) return undefined
+    if (!active.length) return fail('MISSING')
     const row = active.find((x) => x.sk === 'delivery')
-    return {
+    return success({
       customerRecorded: active.some((x) => x.sk === 'customer'),
       delivery: row ? { reference: row.reference, product: row.product, state: row.state } : null,
-    }
+    })
   }
   async read(pk: string) {
     const { Item } = await db.send(
       new GetCommand({ TableName, Key: row(pk), ConsistentRead: true }),
     )
-    if (Item?.closed) return 'CLOSED' as const
-    if (!Item) return undefined
+    if (Item?.closed) return fail('CLOSED')
+    if (!Item) return fail('MISSING')
     const { reference, product, amount, fingerprint, status, remote, due, checks } = Item
-    return {
+    return success<Order>({
       attemptId: pk,
       reference,
       product,
@@ -109,7 +109,7 @@ export class Inventory implements Store {
       remote: remote ?? undefined,
       due,
       checks,
-    } as Order
+    })
   }
   async closeIfMissing(pk: string) {
     try {
@@ -124,8 +124,8 @@ export class Inventory implements Store {
       if (!conditionFailed(e)) throw e
     }
   }
-  async reserve(o: Order, p: Product, c: Shipping) {
-    const { attemptId, ...order } = o
+  async reserve(order: Order, product: Product, customer: Shipping) {
+    const { attemptId, ...record } = order
     const expires = ttl()
     try {
       await write(
@@ -136,51 +136,51 @@ export class Inventory implements Store {
                 TableName,
                 Item: {
                   ...row(attemptId),
-                  ...order,
+                  ...record,
                   queue: 'pending',
-                  price: p.price,
-                  shipping: p.shipping,
-                  fee: p.fee,
+                  price: product.price,
+                  shipping: product.shipping,
+                  fee: product.fee,
                   created: Date.now(),
                 },
                 ConditionExpression: 'attribute_not_exists(pk)',
               },
             },
-            { Put: { TableName, Item: { ...row(attemptId, 'customer'), ...c, expires } } },
+            { Put: { TableName, Item: { ...row(attemptId, 'customer'), ...customer, expires } } },
             {
               Update: {
                 TableName,
-                Key: row('prints', p.id),
+                Key: row('prints', product.id),
                 ConditionExpression:
                   'stock > :zero AND price = :p AND fee = :f AND shipping = :s',
                 UpdateExpression: 'SET stock = stock - :one',
                 ExpressionAttributeValues: {
                   ':zero': 0,
                   ':one': 1,
-                  ':p': p.price,
-                  ':f': p.fee,
-                  ':s': p.shipping,
+                  ':p': product.price,
+                  ':f': product.fee,
+                  ':s': product.shipping,
                 },
               },
             },
           ],
         }),
       )
-      return true
+      return success(order)
     } catch (e) {
-      if (reasons(e).includes('ConditionalCheckFailed')) return false
+      if (reasons(e).includes('ConditionalCheckFailed')) return fail('CONFLICT')
       throw e
     }
   }
-  async save(o: Order, n: Order, effect: StockEffect) {
-    const terminal = n.status !== 'PENDING'
+  async save(previous: Order, next: Order, effect: StockEffect) {
+    const terminal = next.status !== 'PENDING'
     const values = {
-      ':status': n.status,
-      ':c': n.checks,
-      ':old': o.checks,
+      ':status': next.status,
+      ':c': next.checks,
+      ':old': previous.checks,
       ':p': 'PENDING',
-      ':remote': n.remote ?? null,
-      ':due': n.due,
+      ':remote': next.remote ?? null,
+      ':due': next.due,
       ':now': Date.now(),
     }
     try {
@@ -190,7 +190,7 @@ export class Inventory implements Store {
             {
               Update: {
                 TableName,
-                Key: row(o.attemptId),
+                Key: row(previous.attemptId),
                 UpdateExpression:
                   'SET #s=:status, checks=:c, #r=:remote, modified=:now' +
                   (terminal ? ' REMOVE #q, due' : ', due=:due'),
@@ -209,9 +209,9 @@ export class Inventory implements Store {
                     Put: {
                       TableName,
                       Item: {
-                        ...row(o.attemptId, 'delivery'),
-                        product: o.product,
-                        reference: o.reference,
+                        ...row(previous.attemptId, 'delivery'),
+                        product: previous.product,
+                        reference: previous.reference,
                         state: 'ASSIGNED',
                         expires: ttl(),
                       },
@@ -225,7 +225,7 @@ export class Inventory implements Store {
                   {
                     Update: {
                       TableName,
-                      Key: row('prints', o.product),
+                      Key: row('prints', previous.product),
                       UpdateExpression: 'SET stock=stock+:one',
                       ExpressionAttributeValues: { ':one': 1 },
                     },
@@ -235,11 +235,11 @@ export class Inventory implements Store {
           ],
         }),
       )
-      return n
+      return next
     } catch (e) {
       if (reasons(e).includes('ConditionalCheckFailed')) {
-        const winner = await this.read(o.attemptId)
-        if (winner && winner !== 'CLOSED') return winner
+        const winner = await this.read(previous.attemptId)
+        if (winner.ok) return winner.value
       }
       throw e
     }

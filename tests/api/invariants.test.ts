@@ -1,14 +1,7 @@
 import * as fc from 'fast-check'
 import { randomUUID } from 'node:crypto'
-import {
-  CheckoutService,
-  Order,
-  Payment,
-  Store,
-  Payments,
-  success,
-  fail,
-} from '../../api/checkout'
+import { CheckoutService } from '../../api/checkout'
+import { Order, Payment, Store, Payments, success, fail } from '../../api/ports'
 
 const seed: Order = {
   reference: 'local',
@@ -41,7 +34,7 @@ function fixture(o: Order, answer: Payment | null) {
     closeIfMissing: jest.fn(),
     due: jest.fn(),
     defer: jest.fn(),
-    read: async () => o,
+    read: async () => success(o),
     save: jest.fn(async (_, next: Order) => next),
   }
   return { payments, store, service: new CheckoutService(store, payments) }
@@ -84,7 +77,7 @@ it('reconciles the rest of a batch when a read fails and logs only totals', asyn
     store.defer = jest.fn().mockRejectedValue(new Error('write unavailable'))
     store.read = async (attemptId) => {
       if (attemptId === 'failed-read') throw Error('internal detail')
-      return seed
+      return success(seed)
     }
     await service.reconcile()
     expect(payments.lookup).toHaveBeenCalledTimes(1)
@@ -110,9 +103,9 @@ it('reconciles the rest of a batch when a read fails and logs only totals', asyn
 })
 it('distinguishes missing and closed attempts without querying the gateway', async () => {
   const { service, store, payments } = fixture(seed, null)
-  store.read = async () => undefined
+  store.read = async () => fail('MISSING')
   expect(await service.check(randomUUID())).toEqual({ ok: false, error: 'MISSING' })
-  store.read = async () => 'CLOSED'
+  store.read = async () => fail('CLOSED')
   expect(await service.check(randomUUID())).toEqual({ ok: false, error: 'CLOSED' })
   expect(payments.lookup).not.toHaveBeenCalled()
   expect(store.save).not.toHaveBeenCalled()
@@ -122,9 +115,12 @@ it('accepts a definitive answer on the last scheduled check', async () => {
   const log = jest.spyOn(console, 'info').mockImplementation(() => {})
   try {
     expect(await service.refresh(seed.attemptId)).toMatchObject({
-      status: 'APPROVED',
-      checks: 17,
-      due: undefined,
+      ok: true,
+      value: {
+        status: 'APPROVED',
+        checks: 17,
+        due: undefined,
+      },
     })
   } finally {
     log.mockRestore()
@@ -143,12 +139,15 @@ it('checks the due time, preserves the remote id on timeout and bounds retries',
       [15, 'PENDING', 60000],
       [16, 'REVIEW', undefined],
     ] as const) {
-      store.read = async () => ({ ...seed, checks, due: 1000 })
+      store.read = async () => success({ ...seed, checks, due: 1000 })
       expect(await service.refresh(seed.attemptId)).toMatchObject({
-        status,
-        remote: seed.remote,
-        checks: checks + 1,
-        due: delay ? 1000 + delay : undefined,
+        ok: true,
+        value: {
+          status,
+          remote: seed.remote,
+          checks: checks + 1,
+          due: delay ? 1000 + delay : undefined,
+        },
       })
     }
   } finally {
@@ -167,7 +166,7 @@ it('keeps the first definitive result through delayed, missing and repeated obse
       fc.asyncProperty(answers, async (sequence) => {
         let current = seed
         const { service, store, payments } = fixture(seed, null)
-        store.read = async () => current
+        store.read = async () => success(current)
         let expected: Order['status'] = 'PENDING'
         let writes = 0
         for (const reply of sequence) {
@@ -187,13 +186,13 @@ it('keeps the first definitive result through delayed, missing and repeated obse
                 ? success({ ...approved, id: 'different' })
                 : success({ ...approved, status: reply })
           const result = await service.refresh(seed.attemptId)
-          if (!result || result === 'CLOSED') throw Error('Lost a reserved payment')
-          expect(result).toMatchObject({
+          if (!result.ok) throw Error('Lost a reserved payment')
+          expect(result.value).toMatchObject({
             status: expected,
             checks: writes + 1,
             remote: seed.remote,
           })
-          current = { ...result, due: 1 }
+          current = { ...result.value, due: 1 }
         }
         expect(store.save).toHaveBeenCalledTimes(writes)
         expect(payments.charge).not.toHaveBeenCalled()

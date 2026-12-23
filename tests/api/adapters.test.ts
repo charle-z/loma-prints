@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { CheckoutService, Order, Payments } from '../../api/checkout'
+import { CheckoutService } from '../../api/checkout'
+import type { Order, Payments } from '../../api/ports'
 import { Inventory, db } from '../../api/store'
 import { setup } from '../../api/seed'
 import { Sandbox, credentials } from '../../api/payments'

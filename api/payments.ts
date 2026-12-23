@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { Checkout } from '../shared/checkout'
-import { Payments, Order, PaymentReply, success, fail } from './checkout'
+import { Payments, Order, PaymentReply, success, fail } from './ports'
 export const baseURL = process.env.SANDBOX_URL || 'https://sandbox.invalid/v1'
 if (
   !/^https:\/\/api-sandbox\.co\.uat\.[a-z0-9-]+\.dev\/v1$/.test(baseURL) &&
