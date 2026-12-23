@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, ReactNode } from 'react'
+import { useState, useEffect, useRef, useCallback, ReactNode } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import { posters, Product, Checkout, Status, money, total } from '../shared/checkout'
 import { Fields } from './Fields'
@@ -91,7 +91,7 @@ export default function App() {
 function Shop() {
   const { t, en } = useLocale()
   const dispatch = useDispatch()
-  const { item, step, key, receipt } = useSelector((s: StateView) => s.purchase)
+  const { item, step, key, receipt, until } = useSelector((s: StateView) => s.purchase)
   const [data, setData] = useState<Awaited<ReturnType<typeof catalog>>>()
   const [error, show] = useState('')
   const [order, setOrder] = useState<Checkout>()
@@ -107,6 +107,26 @@ function Shop() {
   const installments = order?.installments ?? saved?.installments
   const known = !!receipt
   const pending = result === 'PENDING' || result === 'REVIEW'
+  const expired = useCallback(() => {
+    if (!until || lock.current || Date.now() < until) return false
+    setOrder(undefined)
+    dispatch(choose(item))
+    show('El tiempo para revisar la compra venció. Vuelve a ingresar tus datos.')
+    return true
+  }, [until, dispatch, item])
+  useEffect(() => {
+    if (!until) return
+    const timer = window.setTimeout(expired, Math.max(0, until - Date.now()))
+    window.addEventListener('pageshow', expired)
+    window.addEventListener('focus', expired)
+    document.addEventListener('visibilitychange', expired)
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('pageshow', expired)
+      window.removeEventListener('focus', expired)
+      document.removeEventListener('visibilitychange', expired)
+    }
+  }, [until, expired])
   useEffect(() => {
     let live = true
     catalog()
@@ -163,8 +183,13 @@ function Shop() {
     setData(undefined)
     reset((n) => n + 1)
   }
+  function edit() {
+    if (expired()) return
+    setOrder(undefined)
+    dispatch(enter('form'))
+  }
   async function pay() {
-    if (!order || lock.current) return
+    if (!order || lock.current || expired()) return
     const id = crypto.randomUUID()
     if (!remember({ item, step: 'sending', key: id })) {
       show('Habilita el almacenamiento de esta pestaña antes de pagar.')
@@ -292,7 +317,7 @@ function Shop() {
           <Fields
             product={p}
             gateway={data}
-            previous={order}
+            expired={expired}
             review={(o) => {
               show('')
               setOrder(o)
@@ -332,7 +357,7 @@ function Shop() {
               <button className="cta" onClick={pay}>
                 {t('Pagar')} {money(order.quoted, en)}
               </button>
-              <button className="edit" onClick={() => dispatch(enter('form'))}>
+              <button className="edit" onClick={edit}>
                 {t('Cambiar datos')}
               </button>
             </>
@@ -341,7 +366,7 @@ function Shop() {
               <p role="status">
                 {t('Aún no has pagado. Por seguridad, vuelve a ingresar la tarjeta.')}
               </p>
-              <button className="cta" onClick={() => dispatch(enter('form'))}>
+              <button className="cta" onClick={edit}>
                 {t('Ingresar tarjeta')}
               </button>
             </>
