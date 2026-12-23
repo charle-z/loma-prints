@@ -34,7 +34,7 @@ beforeAll(async () => {
   jest.spyOn(console, 'info').mockImplementation(() => {})
   await setup()
   await setup()
-  app = await application(service, 'public')
+  app = await application(service, { publicKey: 'public', baseURL: 'https://sandbox.invalid/v1' })
 })
 beforeEach(async () => {
   provider.charge.mockReset().mockImplementation(async (o) => payment(o))
@@ -50,6 +50,11 @@ it('exposes the catalog without secrets and checks invalid requests', async () =
   const api = http(app.getHttpServer())
   const res = await api.get('/api/products').expect(200)
   expect(res.body.products).toHaveLength(posters.length)
+  for (const { id, name, caption } of posters) {
+    expect(res.body.products).toContainEqual(
+      expect.objectContaining({ id, name, description: caption }),
+    )
+  }
   expect(total(res.body.products[0])).toBe(5200000)
   expect(res.headers['cache-control']).toBe('no-store')
   await api.post('/api/transactions').send(input).expect(400)
@@ -143,7 +148,7 @@ it.each(['DECLINED', 'ERROR', 'VOIDED'] as const)(
     expect(await stock()).toBe(1)
   },
 )
-it.each([null, { currency: 'USD' }, { amount_in_cents: 10 }, { reference: 'wrong' }])(
+it.each([null, { currency: 'USD' }, { amount: 10 }, { reference: 'wrong' }])(
   'holds uncertain or unrelated responses %p',
   async (diff) => {
     provider.charge.mockImplementationOnce(async (o) =>

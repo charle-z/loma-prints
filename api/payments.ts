@@ -72,7 +72,8 @@ export class Sandbox implements Payments {
         await response.body?.cancel()
         return null
       }
-      return payment.parse(await response.json()).data
+      const { amount_in_cents, ...result } = payment.parse(await response.json()).data
+      return { ...result, amount: amount_in_cents }
     } catch (error) {
       const kind =
         error instanceof z.ZodError

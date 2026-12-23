@@ -62,7 +62,7 @@ async function run() {
       return {
         id: reference,
         reference,
-        amount_in_cents: amount,
+        amount,
         currency: 'COP',
         status: token.endsWith('1111') ? 'DECLINED' : 'APPROVED',
       }
@@ -74,7 +74,7 @@ async function run() {
   const inventory = new Inventory()
   const app = await application(
     new CheckoutService(inventory, payments),
-    'demo',
+    { publicKey: 'demo', baseURL: 'https://sandbox.invalid/v1' },
     'dist/lambda/site',
   )
   await app.listen(0, '127.0.0.1')

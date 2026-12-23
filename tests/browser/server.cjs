@@ -10,7 +10,7 @@ const provider = {
       id: o.reference,
       status: 'APPROVED',
       reference: o.reference,
-      amount_in_cents: o.amount,
+      amount: o.amount,
       currency: 'COP',
     }
     pending.set(p.id, p)
@@ -29,6 +29,10 @@ const provider = {
 }
 setup()
   .then(() =>
-    application(new CheckoutService(new Inventory(), provider), 'demo', 'dist/lambda/site'),
+    application(
+      new CheckoutService(new Inventory(), provider),
+      { publicKey: 'demo', baseURL: process.env.SANDBOX_URL },
+      'dist/lambda/site',
+    ),
   )
   .then((app) => app.listen(3137, '127.0.0.1'))

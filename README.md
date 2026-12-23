@@ -57,8 +57,8 @@ Jest mide por separado el backend y el frontend, incluido el código compartido 
 
 | Área     | Casos | Sentencias |   Ramas | Funciones |  Líneas |
 | -------- | ----: | ---------: | ------: | --------: | ------: |
-| API      |    34 |    91,78 % | 85,00 % |   93,75 % | 92,71 % |
-| Interfaz |    33 |    95,01 % | 91,42 % |   96,00 % | 96,55 % |
+| API      |    34 |    90,93 % | 83,69 % |   91,04 % | 92,06 % |
+| Interfaz |    34 |    95,06 % | 91,48 % |   96,00 % | 96,59 % |
 
 Los 18 casos de `pnpm run test:integration` verifican el contrato HTTP y las escrituras en DynamoDB Local. Cubren, entre otros, dos compradores que disputan el último afiche, una clave repetida, la entrega tras aprobación y la devolución del inventario tras rechazo. Fuerzan una segunda confirmación mientras la primera espera a la pasarela y comprueban que una respuesta tardía no revierta una aprobación. También simulan una caída antes de solicitar el cobro y la pérdida de la respuesta del almacén antes y después de guardar una aprobación. Se ejecutan después de medir cobertura y sus líneas no suman en la tabla.
 
@@ -98,7 +98,7 @@ La colección usa por defecto el origen local. Define `key` como un UUID v4 nuev
 
 | Operación                       | Resultado                                                                                                                                                            |
 | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/products`             | 200 con existencias, precios, URL del entorno y llave pública de tokenización                                                                                        |
+| `GET /api/products`             | 200 con nombre, descripción, existencias, precios, URL del entorno y llave pública de tokenización                                                                   |
 | `POST /api/transactions`        | 200 con comprobante para resultados definitivos o 202 si queda pendiente o en revisión                                                                               |
 | `POST /api/transactions/status` | 200 con el estado. Puede conciliar una operación pendiente si ya venció la espera                                                                                    |
 | `GET /api/fulfillment`          | 200 con `customerRecorded` y `delivery`. La entrega solo se asigna después de aprobar y se ocultan los datos de contacto. Devuelve 404 si no hay registros vigentes. |

@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, FormEvent } from 'react'
 import { useSelector } from 'react-redux'
+import { regexes } from 'zod/v4/core'
 import { Checkout, Product, Shipping, total, money, looksLikeCard } from '../shared/checkout'
 import { brand, type Gateway, policies, tokenize, validate } from './client'
 import { draft, remember, StateView } from './store'
@@ -149,6 +150,14 @@ export function Fields({ product, gateway, review, expired }: Props) {
       return
     }
     const person = shipping(f)
+    if (!regexes.email.test(person.email)) {
+      show({
+        field: 'email',
+        message: 'Revisa el correo. Usa un formato como nombre@ejemplo.com.',
+      })
+      field(f, 'email').focus()
+      return
+    }
     if (Object.values(person).some((x) => x.length < 3 || /[<>]/.test(x) || looksLikeCard(x))) {
       show('Revisa los datos de entrega.')
       return
@@ -311,12 +320,14 @@ export function Fields({ product, gateway, review, expired }: Props) {
           <input
             required
             type="email"
+            {...invalid('email')}
             name="email"
             autoComplete="email"
             maxLength={150}
             defaultValue={customer.email}
           />
         </label>
+        {feedback('email')}
         <label>
           {t('Ciudad')}
           <input

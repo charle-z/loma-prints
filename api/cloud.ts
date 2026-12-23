@@ -2,7 +2,7 @@ import { SSMClient, GetParameterCommand } from '@aws-sdk/client-ssm'
 import serverless from '@codegenie/serverless-express'
 import { CheckoutService } from './checkout'
 import { application } from './http'
-import { credentials, Sandbox } from './payments'
+import { credentials, Sandbox, baseURL } from './payments'
 import { Inventory, seed } from './store'
 async function initialize() {
   const { Parameter } = await new SSMClient({}).send(
@@ -16,7 +16,7 @@ async function initialize() {
     throw Error('Sandbox configuration unavailable')
   }
   const service = new CheckoutService(new Inventory(), new Sandbox(keys))
-  const app = await application(service, keys.publicKey, 'site')
+  const app = await application(service, { publicKey: keys.publicKey, baseURL }, 'site')
   const api = serverless({
     app: app.getHttpAdapter().getInstance(),
     respondWithErrors: false,

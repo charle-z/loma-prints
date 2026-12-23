@@ -48,7 +48,7 @@ export type Payment = {
   status: Exclude<Status, 'REVIEW'>
   reference: string
   currency: string
-  amount_in_cents: number
+  amount: number
 }
 type Fulfillment = {
   customerRecorded: boolean
@@ -72,7 +72,7 @@ export type Failure = 'INVALID' | 'MISSING' | 'SOLD_OUT' | 'CHANGED' | 'REUSED' 
 type Result<T> = { ok: true; value: T } | { ok: false; error: Failure }
 const success = <T>(value: T): Result<T> => ({ ok: true, value })
 const fail = (error: Failure): Result<never> => ({ ok: false, error })
-async function then<T, U>(
+async function andThen<T, U>(
   result: Result<T>,
   step: (v: T) => Promise<Result<U>>,
 ): Promise<Result<U>> {
@@ -88,15 +88,21 @@ export class CheckoutService {
     private readonly store: Store,
     private readonly payments: Payments,
   ) {}
-  catalog() {
-    return this.store.catalog()
+  async catalog() {
+    const inventory = new Map(
+      (await this.store.catalog()).map((product) => [product.id, product]),
+    )
+    return posters.flatMap(({ id, name, caption }) => {
+      const product = inventory.get(id)
+      return product ? [{ ...product, name, description: caption }] : []
+    })
   }
   async pay(k: unknown, data: unknown) {
     const parsed = request.safeParse(data)
     if (!parsed.success) return fail('INVALID')
     const input = parsed.data
     const fingerprint = hash(JSON.stringify(input))
-    const held = await then(key(k), async (pk) => {
+    const held = await andThen(key(k), async (pk) => {
       const product = (await this.store.catalog()).find((p) => p.id === input.product)
       const existing = async (otherwise: Failure) => {
         const prior = await this.store.read(pk)
@@ -122,14 +128,14 @@ export class CheckoutService {
       if (reserved) return success({ order, created: true })
       return existing('SOLD_OUT')
     })
-    return then(held, async ({ order, created }) =>
+    return andThen(held, async ({ order, created }) =>
       created
         ? receipt(await this.apply(order, await this.payments.charge(order, input)))
         : receipt(order),
     )
   }
   async fulfillment(k: unknown) {
-    return then(key(k), async (pk) => {
+    return andThen(key(k), async (pk) => {
       const info = await this.store.fulfillment(pk)
       return info ? success(info) : fail('MISSING')
     })
@@ -137,7 +143,7 @@ export class CheckoutService {
   async check(k: unknown, options: unknown = {}) {
     const request = recovery.safeParse(options)
     if (!request.success) return fail('INVALID')
-    return then(key(k), async (pk) => {
+    return andThen(key(k), async (pk) => {
       if (request.data.closeIfMissing) await this.store.closeIfMissing(pk)
       const o = await this.refresh(pk)
       if (o === 'CLOSED') return fail('CLOSED')
@@ -155,7 +161,7 @@ export class CheckoutService {
     if (
       p &&
       p.reference === o.reference &&
-      p.amount_in_cents === o.amount &&
+      p.amount === o.amount &&
       p.currency === 'COP' &&
       (!remote || p.id === remote)
     ) {

@@ -19,7 +19,7 @@ export const payment = (o: Order, status: Payment['status'] = 'APPROVED'): Payme
   id: 'p1',
   status,
   currency: 'COP',
-  amount_in_cents: o.amount,
+  amount: o.amount,
   reference: o.reference,
 })
 export const hashed = (k: string) => createHash('sha256').update(k).digest('hex')

@@ -118,6 +118,10 @@ const english = new Map<string, string>([
   ['Envío en Colombia', 'Shipping within Colombia'],
   ['Nombre de quien recibe', 'Recipient’s name'],
   ['Correo electrónico', 'Email address'],
+  [
+    'Revisa el correo. Usa un formato como nombre@ejemplo.com.',
+    'Check your email. Use a format like name@example.com.',
+  ],
   ['Ciudad', 'City'],
   ['Dirección de entrega', 'Street address'],
   ['Autorizo el ', 'I consent to the '],
