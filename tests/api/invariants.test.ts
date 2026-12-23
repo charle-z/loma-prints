@@ -5,7 +5,7 @@ import { CheckoutService, Order, Payment, Store, Payments } from '../../api/chec
 const seed: Order = {
   reference: 'local',
   product: 'rio',
-  pk: 'opaque',
+  attemptId: 'opaque',
   amount: 5200000,
   remote: 'bank',
   checks: 1,
@@ -21,7 +21,10 @@ const approved: Payment = {
   currency: 'COP',
 }
 function fixture(o: Order, answer: Payment | null) {
-  const payments: Payments = { charge: jest.fn(), lookup: jest.fn(async () => answer) }
+  const payments: Payments = {
+    charge: jest.fn(),
+    lookup: jest.fn(async () => answer ?? { failure: 'timeout' as const }),
+  }
   const store: Store = {
     catalog: jest.fn(),
     fulfillment: jest.fn(),
@@ -68,10 +71,10 @@ it('reconciles the rest of a batch when a read fails and logs only totals', asyn
   const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
   const info = jest.spyOn(console, 'info').mockImplementation(() => {})
   try {
-    store.due = async () => ['failed-read', 'next'].map((pk) => ({ pk, due: 1 }))
+    store.due = async () => ['failed-read', 'next'].map((attemptId) => ({ attemptId, due: 1 }))
     store.defer = jest.fn().mockRejectedValue(new Error('write unavailable'))
-    store.read = async (pk) => {
-      if (pk === 'failed-read') throw Error('internal detail')
+    store.read = async (attemptId) => {
+      if (attemptId === 'failed-read') throw Error('internal detail')
       return seed
     }
     await service.reconcile()
@@ -105,7 +108,7 @@ it('accepts a definitive answer on the last scheduled check', async () => {
   const { service } = fixture({ ...seed, checks: 16 }, approved)
   const log = jest.spyOn(console, 'info').mockImplementation(() => {})
   try {
-    expect(await service.refresh(seed.pk)).toMatchObject({
+    expect(await service.refresh(seed.attemptId)).toMatchObject({
       status: 'APPROVED',
       checks: 17,
       due: undefined,
@@ -119,7 +122,7 @@ it('checks the due time, preserves the remote id on timeout and bounds retries',
   const info = jest.spyOn(console, 'info').mockImplementation(() => {})
   try {
     const { service, store, payments } = fixture({ ...seed, due: 1001 }, null)
-    await service.refresh(seed.pk)
+    await service.refresh(seed.attemptId)
     expect(payments.lookup).not.toHaveBeenCalled()
     for (const [checks, status, delay] of [
       [0, 'PENDING', 2000],
@@ -128,7 +131,7 @@ it('checks the due time, preserves the remote id on timeout and bounds retries',
       [16, 'REVIEW', undefined],
     ] as const) {
       store.read = async () => ({ ...seed, checks, due: 1000 })
-      expect(await service.refresh(seed.pk)).toMatchObject({
+      expect(await service.refresh(seed.attemptId)).toMatchObject({
         status,
         remote: seed.remote,
         checks: checks + 1,
@@ -166,11 +169,11 @@ it('keeps the first definitive result through delayed, missing and repeated obse
           }
           payments.lookup = async () =>
             reply === 'timeout'
-              ? null
+              ? { failure: 'timeout' }
               : reply === 'mismatch'
                 ? { ...approved, id: 'different' }
                 : { ...approved, status: reply }
-          const result = await service.refresh(seed.pk)
+          const result = await service.refresh(seed.attemptId)
           if (!result || result === 'CLOSED') throw Error('Lost a reserved payment')
           expect(result).toMatchObject({
             status: expected,

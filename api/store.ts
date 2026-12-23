@@ -80,7 +80,19 @@ export class Inventory implements Store {
       new GetCommand({ TableName, Key: row(pk), ConsistentRead: true }),
     )
     if (Item?.closed) return 'CLOSED' as const
-    return Item as Order | undefined
+    if (!Item) return undefined
+    const { reference, product, amount, fingerprint, status, remote, due, checks } = Item
+    return {
+      attemptId: pk,
+      reference,
+      product,
+      amount,
+      fingerprint,
+      status,
+      remote: remote ?? undefined,
+      due,
+      checks,
+    } as Order
   }
   async closeIfMissing(pk: string) {
     try {
@@ -96,6 +108,7 @@ export class Inventory implements Store {
     }
   }
   async reserve(o: Order, p: Product, c: Shipping) {
+    const { attemptId, ...order } = o
     const expires = ttl()
     try {
       await db.send(
@@ -105,8 +118,8 @@ export class Inventory implements Store {
               Put: {
                 TableName,
                 Item: {
-                  ...row(o.pk),
-                  ...o,
+                  ...row(attemptId),
+                  ...order,
                   queue: 'pending',
                   price: p.price,
                   shipping: p.shipping,
@@ -116,7 +129,7 @@ export class Inventory implements Store {
                 ConditionExpression: 'attribute_not_exists(pk)',
               },
             },
-            { Put: { TableName, Item: { ...row(o.pk, 'customer'), ...c, expires } } },
+            { Put: { TableName, Item: { ...row(attemptId, 'customer'), ...c, expires } } },
             {
               Update: {
                 TableName,
@@ -162,7 +175,7 @@ export class Inventory implements Store {
             {
               Update: {
                 TableName,
-                Key: row(o.pk),
+                Key: row(o.attemptId),
                 UpdateExpression:
                   'SET #s=:status, checks=:c, #r=:remote, modified=:now' +
                   (terminal ? ' REMOVE #q, due' : ', due=:due'),
@@ -181,7 +194,7 @@ export class Inventory implements Store {
                     Put: {
                       TableName,
                       Item: {
-                        ...row(o.pk, 'delivery'),
+                        ...row(o.attemptId, 'delivery'),
                         product: o.product,
                         reference: o.reference,
                         state: 'ASSIGNED',
@@ -210,7 +223,7 @@ export class Inventory implements Store {
       return n
     } catch (e) {
       if (cancelled(e)) {
-        const winner = await this.read(o.pk)
+        const winner = await this.read(o.attemptId)
         if (winner && winner !== 'CLOSED') return winner
       }
       throw e
@@ -227,7 +240,7 @@ export class Inventory implements Store {
         Limit: 3,
       }),
     )
-    return Items.map(({ pk, due }) => ({ pk: String(pk), due: Number(due) }))
+    return Items.map(({ pk, due }) => ({ attemptId: String(pk), due: Number(due) }))
   }
   async defer(pk: string, due: number) {
     try {

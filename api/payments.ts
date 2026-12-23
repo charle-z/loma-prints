@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { Checkout } from '../shared/checkout'
-import { Payments, Order } from './checkout'
+import { Payments, Order, PaymentReply } from './checkout'
 export const baseURL = process.env.SANDBOX_URL || 'https://sandbox.invalid/v1'
 if (
   !/^https:\/\/api-sandbox\.co\.uat\.[a-z0-9-]+\.dev\/v1$/.test(baseURL) &&
@@ -32,6 +32,26 @@ export function credentials(config: Record<string, string | undefined> = process
     throw Error('Configure sandbox credentials')
   return { publicKey, secret, integrity }
 }
+const invalidFields = z.record(z.string(), z.array(z.string().min(1)).min(1))
+const checkoutFields = new Set([
+  'customer_email',
+  'acceptance_token',
+  'accept_personal_auth',
+  'payment_method',
+  'amount_in_cents',
+  'currency',
+  'signature',
+])
+async function rejectedBeforeCharge(response: Response) {
+  const { error, data } = await response.json()
+  if (data != null) return false
+  if (response.status === 401) return error?.type === 'INVALID_ACCESS_TOKEN'
+  if (error?.type !== 'INPUT_VALIDATION_ERROR') return false
+  const messages = invalidFields.safeParse(error.messages)
+  if (!messages.success) return false
+  const fields = Object.keys(messages.data)
+  return fields.length > 0 && fields.every((field) => checkoutFields.has(field))
+}
 export class Sandbox implements Payments {
   constructor(private keys: ReturnType<typeof credentials>) {}
   charge(o: Order, input: Checkout) {
@@ -52,7 +72,7 @@ export class Sandbox implements Payments {
   lookup(id: string) {
     return this.send('/' + encodeURIComponent(id))
   }
-  private async send(suffix: string, body?: object) {
+  private async send(suffix: string, body?: object): Promise<PaymentReply> {
     const start = Date.now()
     try {
       const response = await fetch(baseURL + '/transactions' + suffix, {
@@ -69,14 +89,17 @@ export class Sandbox implements Payments {
         JSON.stringify({ event: 'gateway', ms: Date.now() - start, http: response.status }),
       )
       if (!response.ok) {
+        if (body && [401, 422].includes(response.status)) {
+          return { failure: (await rejectedBeforeCharge(response)) ? 'refused' : 'unconfirmed' }
+        }
         await response.body?.cancel()
-        return null
+        return { failure: 'unconfirmed' }
       }
       const { amount_in_cents, ...result } = payment.parse(await response.json()).data
       return { ...result, amount: amount_in_cents }
     } catch (error) {
       const kind =
-        error instanceof z.ZodError
+        error instanceof z.ZodError || error instanceof SyntaxError
           ? 'contract'
           : error instanceof Error && error.name === 'TimeoutError'
             ? 'timeout'
@@ -97,7 +120,7 @@ export class Sandbox implements Payments {
           ms: Date.now() - start,
         }),
       )
-      return null
+      return { failure: kind }
     }
   }
 }
