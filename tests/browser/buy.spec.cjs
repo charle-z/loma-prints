@@ -77,6 +77,11 @@ test('fits phone, tablet, landscape and desktop', async ({ page, browserName }) 
       await page.screenshot({ path: '.local/view-' + width + '.png' })
   }
   await a11y(page)
+  const buy = page.getByRole('button', { name: /Pagar con tarjeta/ })
+  await buy.press('Enter')
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(buy).toBeFocused()
 })
 for (const [scenario, number, outcome] of [
   ['approval', '4242424242424242', 'Pago aprobado'],
@@ -115,6 +120,10 @@ for (const [scenario, number, outcome] of [
     ).toBeLessThanOrEqual(16)
     if (browserName === 'chromium' && scenario === 'approval')
       await page.screenshot({ path: '.local/payment-form.png' })
+    const reviewButton = dialog.getByRole('button', { name: 'Revisar compra' })
+    await expect(reviewButton).toBeDisabled()
+    await dialog.getByRole('button', { name: 'Completa la tarjeta' }).click()
+    await expect(page.locator('[name=card]')).toBeFocused()
     await mobile(page)
     const fill = (name, value) => page.locator('[name="' + name + '"]').fill(value)
     await fill('email', 'loma@example.org')
@@ -155,6 +164,10 @@ for (const [scenario, number, outcome] of [
     await fill('date', '1233')
     if (scenario === 'approval') {
       const date = page.locator('[name=date]')
+      await date.evaluate((el) => el.setSelectionRange(2, 2))
+      await date.press('Backspace')
+      await date.blur()
+      await expect(date).toHaveValue('01/33')
       for (const cursor of [2, 3]) {
         await date.fill('12/33')
         await date.evaluate((el, pos) => el.setSelectionRange(pos, pos), cursor)
@@ -176,7 +189,9 @@ for (const [scenario, number, outcome] of [
     expect(await page.evaluate(() => JSON.stringify(sessionStorage))).not.toMatch(
       /tok_|"card"|"date"|"holder"|"cvc"|424242|411111|555555/,
     )
+    await expect(reviewButton).toBeDisabled()
     for (const box of await page.getByRole('checkbox').all()) await box.check()
+    await expect(reviewButton).toBeEnabled()
     if (scenario === 'approval') {
       await fill('date', '1329')
       await page.getByText('Revisar compra').click()
@@ -286,6 +301,16 @@ test('English checkout keeps the selected print and delivery across a language c
   }))
     await page.locator('[name="' + field + '"]').fill(value)
   for (const box of await page.getByRole('checkbox').all()) await box.check()
+  const email = page.locator('[name=email]')
+  await email.fill('missing-at')
+  await page.getByRole('button', { name: 'Review order' }).click()
+  await expect(email).toBeFocused()
+  await expect(email).toHaveAccessibleDescription(/Check your email/)
+  await modal.getByRole('button', { name: 'Español' }).click()
+  await expect(email).toHaveAccessibleDescription(/Revisa el correo/)
+  await expect(email).toHaveValue('missing-at')
+  await modal.getByRole('button', { name: 'English' }).click()
+  await email.fill('demo@example.org')
   await page.getByRole('button', { name: 'Review order' }).click()
   await expect(modal).toContainText('Farallones')
   await expect(modal).toContainText('40 × 30 cm')
@@ -295,7 +320,35 @@ test('English checkout keeps the selected print and delivery across a language c
   await page.getByRole('button', { name: 'Back to the shop' }).click()
   await expect(page.getByRole('heading', { name: 'Farallones' })).toBeVisible()
 })
-test('dynamic security controls on the local application', async ({ request }) => {
+test('dynamic security controls on the local application', async ({ page, request }) => {
+  await page.getByRole('button', { name: /Pagar con tarjeta/ }).click()
+  await expect(page.locator('dialog input[name="card"]')).toBeVisible()
+  for (const selector of ['script', 'link[rel="stylesheet"]']) {
+    const resource = page.locator(selector)
+    await expect(resource).toHaveCount(1)
+    await expect(resource).toHaveAttribute('integrity', /^sha384-[A-Za-z0-9+/]{64}$/)
+    await expect(resource).toHaveAttribute(selector === 'script' ? 'src' : 'href', /^\/assets\//)
+  }
+  const recipient = '<em>Nombre de ejemplo</em>'
+  await page.evaluate((name) => {
+    const key = 'loma.v1'
+    const saved = JSON.parse(sessionStorage.getItem(key))
+    saved.review = true
+    saved.shipping = {
+      name,
+      email: 'demo@example.org',
+      city: 'Cali',
+      address: 'Calle 1',
+      installments: 1,
+    }
+    sessionStorage.setItem(key, JSON.stringify(saved))
+  }, recipient)
+  await page.reload()
+  const summary = page.getByRole('dialog')
+  await expect(summary).toContainText(recipient)
+  await expect(summary.locator('em')).toHaveCount(0)
+  await expect(summary.getByRole('button', { name: 'Ingresar tarjeta' })).toBeVisible()
+
   for (const url of ['/', '/api/products']) {
     const r = await request.get(url)
     expect(r.headers()['content-security-policy']).toContain("frame-ancestors 'none'")
@@ -304,8 +357,19 @@ test('dynamic security controls on the local application', async ({ request }) =
     expect(r.headers()['x-powered-by']).toBeUndefined()
     const policy = r.headers()['content-security-policy']
     expect(policy).toContain("form-action 'none'")
-    expect(policy).toContain("script-src 'self'")
-    expect(policy).not.toMatch(/unsafe-inline|unsafe-eval/)
+    const clauses = policy.split(';').map((s) => s.trim())
+    expect(clauses).toEqual(
+      expect.arrayContaining([
+        "default-src 'none'",
+        "script-src 'self'",
+        "script-src-attr 'none'",
+        "style-src 'self'",
+        "base-uri 'none'",
+        "object-src 'none'",
+        "connect-src 'self' https://sandbox.invalid",
+      ]),
+    )
+    expect(policy).not.toMatch(/unsafe-inline|unsafe-eval|script-src-elem/)
     expect(r.headers()['referrer-policy']).toBe('no-referrer')
     expect(r.headers()['permissions-policy']).toContain('camera=()')
     expect(await r.text()).not.toMatch(/PAY_PRIVATE|PAY_INTEGRITY/)

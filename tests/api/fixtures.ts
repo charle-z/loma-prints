@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { Checkout } from '../../shared/checkout'
-import { type Order, type Payment, success } from '../../api/checkout'
+import { type Order, type Payment, success } from '../../api/ports'
 export const input: Checkout = {
   product: 'colina',
   quoted: 5200000,

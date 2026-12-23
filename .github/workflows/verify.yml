@@ -1,5 +1,9 @@
 name: Verify store
 
+defaults:
+  run:
+    shell: bash
+
 on:
   pull_request:
     branches: [main]

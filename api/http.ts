@@ -13,7 +13,8 @@ import {
 import { NestFactory } from '@nestjs/core'
 import { json, static as assets } from 'express'
 import helmet from 'helmet'
-import { CheckoutService, Result } from './checkout'
+import { CheckoutService } from './checkout'
+import type { Result } from './ports'
 import type { Response } from 'express'
 const errors = {
   MISSING: 404,

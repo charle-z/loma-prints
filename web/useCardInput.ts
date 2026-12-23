@@ -23,7 +23,7 @@ function formatNumber(input: HTMLInputElement, prior: string) {
   return digits
 }
 
-export function useCardInput(show: (message: string) => void) {
+export function useCardInput(onExpiry: () => void) {
   const [issuer, setIssuer] = useState('')
   const form = useRef<HTMLFormElement>(null)
   const concealed = useRef('')
@@ -51,7 +51,7 @@ export function useCardInput(show: (message: string) => void) {
       window.clearTimeout(timer)
       if (!cardFields.some((key) => field(f, key).value)) return
       clearCard(f)
-      show('Por seguridad, vuelve a ingresar los datos de la tarjeta.')
+      onExpiry()
     }
     function edited(e: Event) {
       if (e.target === input) {
@@ -80,7 +80,7 @@ export function useCardInput(show: (message: string) => void) {
       window.removeEventListener('pagehide', discard)
       document.removeEventListener('visibilitychange', checkExpiry)
     }
-  }, [show])
+  }, [onExpiry])
 
   function updateNumber(input: HTMLInputElement) {
     const digits = formatNumber(input, concealed.current)

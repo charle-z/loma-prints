@@ -11,10 +11,23 @@ export default [
     rules: { 'no-console': ['error', { allow: ['warn', 'info'] }], 'no-eval': 'error' },
   }),
   {
-    files: ['web/*.tsx'],
+    files: ['web/*.{ts,tsx}'],
     plugins: { 'react-hooks': hooks, 'jsx-a11y': a11y },
     rules: {
       ...a11y.flatConfigs.recommended.rules,
+      'no-implied-eval': 'error',
+      'no-new-func': 'error',
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'JSXAttribute[name.name="dangerouslySetInnerHTML"]',
+          message: 'Render customer data as text.',
+        },
+      ],
+      'no-restricted-properties': [
+        'error',
+        ...['innerHTML', 'outerHTML', 'insertAdjacentHTML'].map((property) => ({ property })),
+      ],
       'react-hooks/rules-of-hooks': 'error',
       'react-hooks/exhaustive-deps': 'error',
     },
