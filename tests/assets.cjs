@@ -5,6 +5,7 @@ process.env.SANDBOX_URL = 'https://sandbox.invalid/v1'
 const { handler } = require('../dist/api/cloud')
 SSMClient.prototype.send = async () => ({
   Parameter: {
+    Type: 'SecureString',
     Value: JSON.stringify({
       PAY_PUBLIC: 'pub_stagtest_sample',
       PAY_PRIVATE: 'prv_stagtest_sample',

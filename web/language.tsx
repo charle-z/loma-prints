@@ -1,6 +1,10 @@
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react'
 const english = new Map<string, string>([
   ['Compra de prueba', 'Test purchase'],
+  [
+    'El tiempo para revisar la compra venció. Vuelve a ingresar tus datos.',
+    'Your checkout expired. Enter your details again.',
+  ],
   ['Cerrar', 'Close'],
   ['1 afiche', '1 print'],
   ['Tarifa base', 'Base fee'],

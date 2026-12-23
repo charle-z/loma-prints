@@ -9,6 +9,7 @@ const field = (form: HTMLFormElement, key: string) =>
 const get = (f: HTMLFormElement, k: string) => field(f, k).value.trim()
 const cardFields = ['card', 'holder', 'date', 'cvc']
 const idleMs = 5 * 60 * 1000
+const maskMs = 10000
 function formatNumber(input: HTMLInputElement, prior: string) {
   const value = input.value
   const caret = input.selectionStart ?? value.length
@@ -38,9 +39,9 @@ type Props = {
   product: Product
   gateway: Gateway
   review: (order: Checkout) => void
-  previous?: Checkout
+  expired: () => boolean
 }
-export function Fields({ product, gateway, review, previous }: Props) {
+export function Fields({ product, gateway, review, expired }: Props) {
   const { t, en } = useLocale()
   const [terms, setTerms] = useState<Awaited<ReturnType<typeof policies>>>()
   const [error, show] = useState<string | ReturnType<typeof validate>>('')
@@ -62,23 +63,25 @@ export function Fields({ product, gateway, review, previous }: Props) {
   const concealed = useRef('')
   function conceal(input: HTMLInputElement) {
     if (!input.value || concealed.current) return
+    const { selectionStart, selectionEnd } = input
     concealed.current = input.value
     const split = input.value.length === 19 ? 15 : input.value.length
     input.value = input.value.slice(0, split).replace(/\d/g, '•') + input.value.slice(split)
+    if (input === document.activeElement) input.setSelectionRange(selectionStart, selectionEnd)
   }
   function clearCard(f: HTMLFormElement) {
     concealed.current = ''
     for (const key of cardFields) field(f, key).value = ''
     setIssuer('')
   }
-  const saved = draft()
-  const customer = previous?.customer || saved
+  const customer = draft()
   const state = useSelector((s: StateView) => s.purchase)
   useEffect(() => {
     const f = form.current!
     const input = field(f, 'card')
     const mask = () => conceal(input)
     let timer = 0
+    let maskTimer = 0
     let deadline = 0
     function discard() {
       window.clearTimeout(timer)
@@ -86,7 +89,11 @@ export function Fields({ product, gateway, review, previous }: Props) {
       clearCard(f)
       show('Por seguridad, vuelve a ingresar los datos de la tarjeta.')
     }
-    function edited() {
+    function edited(e: Event) {
+      if (e.target === input) {
+        window.clearTimeout(maskTimer)
+        maskTimer = window.setTimeout(mask, maskMs)
+      }
       window.clearTimeout(timer)
       deadline = Date.now() + idleMs
       timer = window.setTimeout(discard, idleMs)
@@ -102,6 +109,7 @@ export function Fields({ product, gateway, review, previous }: Props) {
     document.addEventListener('visibilitychange', checkExpiry)
     return () => {
       window.clearTimeout(timer)
+      window.clearTimeout(maskTimer)
       input.removeEventListener('blur', mask)
       window.removeEventListener('blur', mask)
       f.removeEventListener('input', edited)
@@ -124,7 +132,7 @@ export function Fields({ product, gateway, review, previous }: Props) {
   }, [gateway])
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    if (!terms || busy) return
+    if (!terms || busy || expired()) return
     const f = e.currentTarget
     const [exp_month, exp_year] = get(f, 'date').split('/')
     const card = {
@@ -151,7 +159,7 @@ export function Fields({ product, gateway, review, previous }: Props) {
       const request = tokenize(gateway, card)
       clearCard(f)
       const token = await request
-      if (!f.isConnected) return
+      if (!f.isConnected || expired()) return
       const installments = Number(get(f, 'installments'))
       remember(state, { ...person, installments })
       review({
@@ -277,10 +285,7 @@ export function Fields({ product, gateway, review, previous }: Props) {
           </label>
           <label>
             {t('Cuotas')}
-            <select
-              name="installments"
-              defaultValue={previous?.installments || saved.installments || 1}
-            >
+            <select name="installments" defaultValue={customer.installments || 1}>
               {[1, 2, 3, 6, 12, 18, 24, 36].map((n) => (
                 <option key={n}>{n}</option>
               ))}

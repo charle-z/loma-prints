@@ -16,9 +16,9 @@ Se vende un afiche por pedido. La tienda muestra las unidades disponibles y calc
 4. Confirma el pago una sola vez. La aplicación reserva una unidad, registra el intento como pendiente y solicita el cobro de prueba. Si tarda, consulta el estado con la misma referencia.
 5. Revisa el resultado y vuelve a la tienda. Una aprobación asigna una entrega. Un rechazo definitivo devuelve la unidad al inventario.
 
-El número se muestra en grupos de cuatro mientras escribes. Al salir del campo solo se ven los últimos cuatro dígitos de un número completo. Si faltan dígitos, se oculta todo el número. El código de seguridad permanece oculto. Tras cinco minutos sin cambios en el formulario se borran los datos de la tarjeta.
+El número se muestra en grupos de cuatro mientras escribes. Al salir del campo o después de diez segundos sin editar el número solo se ven los últimos cuatro dígitos de un número completo. Si faltan dígitos, se oculta todo el número. El código de seguridad permanece oculto. Tras cinco minutos sin cambios en el formulario se borran los datos de la tarjeta.
 
-La pestaña conserva el afiche elegido. Al recargar antes de confirmar se recuperan las cuotas, el borrador de entrega y el paso alcanzado durante 15 minutos. Si se recupera el resumen, el botón de pago queda sustituido por **Ingresar tarjeta**. Vuelve a escribir la tarjeta y revisa las autorizaciones antes de confirmar. Después de confirmar se guarda únicamente la selección y la clave aleatoria de recuperación en la pestaña. Si se pierde la respuesta, consultar el estado evita volver a cobrar. Cerrar la pestaña puede perder esa clave. Si la operación requiere revisión manual, se puede consultar el catálogo sin perder la referencia. El botón de compra se sustituye por «Ver estado del pago» mientras ese intento sigue en revisión en la pestaña.
+La pestaña conserva el afiche elegido. El formulario y el resumen tienen 15 minutos cada uno. Recargar recupera las cuotas y los datos de entrega sin ampliar el plazo. Al vencer el paso, la tienda borra el borrador y vuelve a la selección. Si se recupera el resumen, el botón de pago queda sustituido por **Ingresar tarjeta**. Vuelve a escribir la tarjeta y revisa las autorizaciones antes de confirmar. Después de confirmar se guarda únicamente la selección y la clave aleatoria de recuperación en la pestaña. Si se pierde la respuesta, consultar el estado evita volver a cobrar. Cerrar la pestaña puede perder esa clave. Si la operación requiere revisión manual, se puede consultar el catálogo sin perder la referencia. El botón de compra se sustituye por «Ver estado del pago» mientras ese intento sigue en revisión en la pestaña.
 
 ## Fotografías de Cali
 
@@ -57,8 +57,8 @@ Jest mide por separado el backend y el frontend, incluido el código compartido 
 
 | Área     | Casos | Sentencias |   Ramas | Funciones |  Líneas |
 | -------- | ----: | ---------: | ------: | --------: | ------: |
-| API      |    34 |    91,72 % | 84,83 % |   93,75 % | 92,65 % |
-| Interfaz |    29 |    94,36 % | 90,20 % |   95,83 % | 96,29 % |
+| API      |    34 |    91,78 % | 85,00 % |   93,75 % | 92,71 % |
+| Interfaz |    33 |    95,01 % | 91,42 % |   96,00 % | 96,55 % |
 
 Los 18 casos de `pnpm run test:integration` verifican el contrato HTTP y las escrituras en DynamoDB Local. Cubren, entre otros, dos compradores que disputan el último afiche, una clave repetida, la entrega tras aprobación y la devolución del inventario tras rechazo. Fuerzan una segunda confirmación mientras la primera espera a la pasarela y comprueban que una respuesta tardía no revierta una aprobación. También simulan una caída antes de solicitar el cobro y la pérdida de la respuesta del almacén antes y después de guardar una aprobación. Se ejecutan después de medir cobertura y sus líneas no suman en la tabla.
 
@@ -139,6 +139,6 @@ El [detalle de seguridad](docs/seguridad.md) explica los campos de tarjeta, los 
 
 ## Despliegue
 
-`pnpm run bundle` produce únicamente el paquete de ejecución en `dist/lambda`. La plantilla AWS SAM utiliza API Gateway HTTP API, Lambda ARM64, DynamoDB bajo demanda, EventBridge Scheduler, registros de CloudWatch y un presupuesto con notificaciones. El despliegue necesita un parámetro privado SecureString con las tres variables de pruebas en JSON, la URL pública de la pasarela de pruebas en el parámetro `SandboxUrl`, un correo de alertas y autorización para crear los roles de la plantilla. Revisa los recursos y los costos antes de desplegar en otra cuenta. Invoca la función una vez con `{"task":"seed"}` para inicializar los productos. No hay una ruta HTTP de inicialización.
+`pnpm run bundle` produce únicamente el paquete de ejecución en `dist/lambda`. La plantilla AWS SAM utiliza API Gateway HTTP API, Lambda ARM64, DynamoDB bajo demanda, EventBridge Scheduler, registros de CloudWatch y un presupuesto con notificaciones. El despliegue necesita un parámetro privado SecureString con las tres variables de pruebas en JSON, la URL pública de la pasarela de pruebas en el parámetro `SandboxUrl`, un correo de alertas y autorización para crear los roles de la plantilla. Revisa los recursos y los costos antes de desplegar en otra cuenta. Antes del despliegue, comprueba que la cuenta tenga una región de notificaciones activa en AWS User Notifications. Si no hay ninguna, [configura el centro regional](https://docs.aws.amazon.com/notifications/latest/userguide/getting-started.html) una sola vez. Después, confirma el correo de activación que llega a `AlertEmail` para recibir las tres alarmas operativas. Los avisos del presupuesto son independientes. Solo en una instalación nueva, invoca la función una vez con `{"task":"seed"}` para inicializar los productos. No hay una ruta HTTP de inicialización.
 
 Se usó Claude Code para explorar opciones de diseño y Codex para implementar el flujo, preparar pruebas, revisar la documentación y desplegar la tienda. Los resultados de las simulaciones y los del entorno de pruebas de la pasarela se distinguen en la verificación.

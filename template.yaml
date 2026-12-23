@@ -44,14 +44,14 @@ Resources:
     Type: AWS::Logs::LogGroup
     Properties:
       LogGroupName: !Sub '/aws/vendedlogs/apigateway/${AWS::StackName}-access'
-      RetentionInDays: 7
+      RetentionInDays: 400
   Endpoint:
     Type: AWS::Serverless::HttpApi
     Properties:
       StageName: '$default'
       AccessLogSettings:
         DestinationArn: !GetAtt AccessLogs.Arn
-        Format: '{"event":"http","id":"$context.extendedRequestId","status":"$context.status","ms":"$context.responseLatency"}'
+        Format: '{"event":"http","id":"$context.extendedRequestId","time":"$context.requestTimeEpoch","method":"$context.httpMethod","status":"$context.status","ms":"$context.responseLatency"}'
       DefaultRouteSettings:
         ThrottlingRateLimit: 5
         ThrottlingBurstLimit: 15
@@ -59,7 +59,7 @@ Resources:
     Type: AWS::Logs::LogGroup
     Properties:
       LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-shop'
-      RetentionInDays: 7
+      RetentionInDays: 400
   RuntimeRole:
     Type: AWS::IAM::Role
     Properties:
@@ -115,6 +115,31 @@ Resources:
             Input: '{"task":"reconcile"}'
             RetryPolicy:
               MaximumRetryAttempts: 0
+  Operations:
+    Type: AWS::Notifications::NotificationConfiguration
+    Properties:
+      Name: !Sub '${AWS::StackName}-shop'
+      Description: Checkout errors, slow responses and payments needing review
+      AggregationDuration: NONE
+  OperationsRule:
+    Type: AWS::Notifications::EventRule
+    Properties:
+      NotificationConfigurationArn: !Ref Operations
+      Regions: [!Ref AWS::Region]
+      Source: aws.cloudwatch
+      EventType: CloudWatch Alarm State Change
+      EventPattern: !Sub >-
+        {"detail":{"alarmName":["${ServerErrors}","${SlowResponse}","${PaymentAttention}"],"state":{"value":["ALARM"]}}}
+  OperationsEmail:
+    Type: AWS::NotificationsContacts::EmailContact
+    Properties:
+      Name: !Sub '${AWS::StackName}-shop'
+      EmailAddress: !Ref AlertEmail
+  OperationsChannel:
+    Type: AWS::Notifications::ChannelAssociation
+    Properties:
+      Arn: !Ref OperationsEmail
+      NotificationConfigurationArn: !Ref Operations
   ServerErrors:
     Type: AWS::CloudWatch::Alarm
     Properties:
