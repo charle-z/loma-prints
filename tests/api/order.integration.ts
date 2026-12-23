@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { GetCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
 import { CheckoutService } from '../../api/checkout'
 import type { Order, Payments } from '../../api/ports'
-import { Sandbox } from '../../api/payments'
+import { Sandbox, tokenizationKey } from '../../api/payments'
 import { Inventory, db, TableName } from '../../api/store'
 import { setup } from '../../api/seed'
 import { total, posters } from '../../shared/checkout'
@@ -35,12 +35,17 @@ const reset = async (n: number) =>
     }),
   )
 let app: INestApplication
+const readKey = jest.fn(tokenizationKey)
 jest.setTimeout(30000)
 beforeAll(async () => {
   jest.spyOn(console, 'info').mockImplementation(() => {})
   await setup()
   await setup()
-  app = await application(service, { publicKey: 'public', baseURL: 'https://sandbox.invalid/v1' })
+  app = await application(service, {
+    publicKey: 'public',
+    baseURL: 'https://sandbox.invalid/v1',
+    tokenizationKey: readKey,
+  })
 })
 beforeEach(async () => {
   provider.charge.mockReset().mockImplementation(async (o) => payment(o))
@@ -62,6 +67,7 @@ it('serves only the public encryption key from the configured sandbox', async ()
       Response.json({ data: { publicKey: spaced, extra: 'ignored' } }),
     )
     const res = await api.get('/api/tokenization-key').expect(200, { pem })
+    expect(readKey).toHaveBeenCalledWith('public')
     expect(res.headers['cache-control']).toBe('no-store')
     expect(fetchKey).toHaveBeenCalledWith(
       'https://sandbox.invalid/v1/tokens/keys/tokenization',

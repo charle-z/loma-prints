@@ -1,5 +1,6 @@
 process.env.SANDBOX_URL = 'https://sandbox.invalid/v1'
 const { application } = require('../../dist/api/http')
+const { tokenizationKey } = require('../../dist/api/payments')
 const { CheckoutService } = require('../../dist/api/checkout')
 const { setup } = require('../../dist/api/seed')
 const { Inventory } = require('../../dist/api/store')
@@ -35,7 +36,7 @@ setup()
   .then(() =>
     application(
       new CheckoutService(new Inventory(), provider),
-      { publicKey: 'demo', baseURL: process.env.SANDBOX_URL },
+      { publicKey: 'demo', baseURL: process.env.SANDBOX_URL, tokenizationKey },
       'dist/lambda/site',
     ),
   )
