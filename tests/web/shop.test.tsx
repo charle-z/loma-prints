@@ -80,6 +80,19 @@ const summary = async () => {
   await click('Revisar compra')
   await screen.findByText('Revisa tu compra')
 }
+it('keeps the draft and skips tokenization when the API would reject the email', async () => {
+  await form()
+  fields()
+  type('email', 'demo@cali')
+  await click('Revisar compra')
+  expect(await screen.findByRole('alert')).toHaveTextContent('correo')
+  expect(screen.getByLabelText('Correo electrónico')).toHaveFocus()
+  expect(draft().city).toBe('Cali')
+  expect(fetcher.mock.calls.some(([url]) => url.endsWith('/tokens/cards'))).toBe(false)
+  type('email', 'demo+shop@example.org')
+  await click('Revisar compra')
+  expect(await screen.findByText('Revisa tu compra')).toBeVisible()
+})
 it('switches languages mid-purchase without losing the entered delivery details or submitting twice', async () => {
   await form()
   fields()

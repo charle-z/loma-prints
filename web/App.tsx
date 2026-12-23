@@ -93,12 +93,12 @@ function Shop() {
   const dispatch = useDispatch()
   const { item, step, key, receipt, until } = useSelector((s: StateView) => s.purchase)
   const [data, setData] = useState<Awaited<ReturnType<typeof catalog>>>()
-  const [error, show] = useState('')
+  const [error, setError] = useState('')
   const [order, setOrder] = useState<Checkout>()
-  const [attempt, reset] = useState(0)
-  const [checking, check] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const [checking, setChecking] = useState(false)
   const lock = useRef(false)
-  const [preview, browse] = useState<string>()
+  const [preview, setPreview] = useState<string>()
   const art = posters.find((p) => p.id === (preview ?? item)) ?? posters[0]
   const p = data?.products.find((p) => p.id === art.id)
   const result = receipt?.status ?? 'PENDING'
@@ -111,7 +111,7 @@ function Shop() {
     if (!until || lock.current || Date.now() < until) return false
     setOrder(undefined)
     dispatch(choose(item))
-    show('El tiempo para revisar la compra venció. Vuelve a ingresar tus datos.')
+    setError('El tiempo para revisar la compra venció. Vuelve a ingresar tus datos.')
     return true
   }, [until, dispatch, item])
   useEffect(() => {
@@ -134,7 +134,7 @@ function Shop() {
         if (live) setData(d)
       })
       .catch(() => {
-        if (live) show('No pudimos actualizar la disponibilidad.')
+        if (live) setError('No pudimos actualizar la disponibilidad.')
       })
     return () => {
       live = false
@@ -147,7 +147,7 @@ function Shop() {
       timer: ReturnType<typeof setTimeout>,
       n = 0
     async function poll() {
-      check(true)
+      setChecking(true)
       try {
         const info = await transact(key!, missing ? { closeIfMissing: true } : {})
         if (stopped) return
@@ -157,16 +157,16 @@ function Shop() {
         if (stopped) return
         if (!known && e instanceof Error && e.message === 'CLOSED') {
           lock.current = false
-          check(false)
+          setChecking(false)
           dispatch(choose(item))
-          show('No se creó el pedido. Puedes volver a intentarlo.')
-          reset((n) => n + 1)
+          setError('No se creó el pedido. Puedes volver a intentarlo.')
+          setAttempt((n) => n + 1)
           return
         }
         missing = !known && e instanceof Error && e.message === 'MISSING'
       }
       if (++n < 5) timer = setTimeout(poll, Math.min(8000, 2000 * n))
-      else check(false)
+      else setChecking(false)
     }
     timer = setTimeout(poll, known ? 2200 : 0)
     return () => {
@@ -177,11 +177,11 @@ function Shop() {
   function home(message = '') {
     lock.current = false
     setOrder(undefined)
-    show(message)
-    if (result === 'REVIEW') browse(item)
+    setError(message)
+    if (result === 'REVIEW') setPreview(item)
     else dispatch(choose(art.id))
     setData(undefined)
-    reset((n) => n + 1)
+    setAttempt((n) => n + 1)
   }
   function edit() {
     if (expired()) return
@@ -192,11 +192,11 @@ function Shop() {
     if (!order || lock.current || expired()) return
     const id = crypto.randomUUID()
     if (!remember({ item, step: 'sending', key: id })) {
-      show('Habilita el almacenamiento de esta pestaña antes de pagar.')
+      setError('Habilita el almacenamiento de esta pestaña antes de pagar.')
       return
     }
     lock.current = true
-    show('')
+    setError('')
     dispatch(send(id))
     setOrder(undefined)
     try {
@@ -244,8 +244,8 @@ function Shop() {
                 aria-pressed={art.id === x.id}
                 aria-label={x.name}
                 onClick={() => {
-                  if (data) show('')
-                  if (preview) browse(x.id)
+                  if (data) setError('')
+                  if (preview) setPreview(x.id)
                   else dispatch(choose(x.id))
                 }}
               >
@@ -278,7 +278,7 @@ function Shop() {
           )}
           {preview ? (
             <>
-              <button className="cta" onClick={() => browse(undefined)}>
+              <button className="cta" onClick={() => setPreview(undefined)}>
                 {t('Ver estado del pago')}
               </button>
               <p className="note">{t('Tu pago está en revisión')}</p>
@@ -289,7 +289,7 @@ function Shop() {
                 className="cta"
                 disabled={!p.stock}
                 onClick={() => {
-                  show('')
+                  setError('')
                   dispatch(enter('form'))
                 }}
               >
@@ -319,7 +319,7 @@ function Shop() {
             gateway={data}
             expired={expired}
             review={(o) => {
-              show('')
+              setError('')
               setOrder(o)
               dispatch(enter('summary'))
             }}
@@ -400,7 +400,7 @@ function Shop() {
             <button
               className="cta"
               disabled={step === 'sending' || checking}
-              onClick={() => reset((n) => n + 1)}
+              onClick={() => setAttempt((n) => n + 1)}
             >
               {t(checking ? 'Consultando…' : 'Consultar estado')}
             </button>

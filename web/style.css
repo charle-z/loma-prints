@@ -86,11 +86,11 @@ dl div,
 }
 header {
   margin-inline: var(--pad);
-  height: clamp(62px, 10vh, 100px);
+  height: 50px;
 }
 header b,
 .bar b {
-  font: 760 44px/1 var(--serif);
+  font: 760 32px/1 var(--serif);
   letter-spacing: -0.065em;
   white-space: nowrap;
 }
@@ -109,20 +109,25 @@ header span,
   margin-left: auto;
 }
 header span {
-  font-size: 15px;
+  font-size: 13px;
   text-align: right;
 }
 main {
-  display: grid;
-  grid-template-columns: minmax(0, 1.6fr) minmax(340px, 1fr);
-  align-items: start;
-  gap: clamp(38px, 5.8vw, 90px);
-  margin: 1.5vh var(--pad) 0;
+  max-width: 620px;
+  margin: 0 auto;
 }
 .gallery {
   min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 8px;
+}
+figure {
+  display: contents;
 }
 .photo {
+  grid-column: 1/-1;
   display: block;
   width: 100%;
   height: auto;
@@ -136,16 +141,21 @@ footer,
   line-height: 1.45;
 }
 figcaption {
-  margin-top: 11px;
+  margin-left: var(--pad);
+  font-size: 12px;
+  overflow-wrap: anywhere;
 }
 .license {
-  margin-left: 0.7em;
+  display: block;
   white-space: nowrap;
 }
 .selector {
   display: flex;
-  gap: 16px;
-  margin-top: 28px;
+  gap: 7px;
+  margin-right: var(--pad);
+}
+.selector span {
+  display: none;
 }
 .selector button {
   font-weight: 500;
@@ -156,10 +166,9 @@ figcaption {
 .selector img {
   display: block;
   object-fit: cover;
-  width: 100px;
-  height: 74px;
-  margin-bottom: 5px;
-  padding-bottom: 4px;
+  width: 48px;
+  height: 43px;
+  padding-bottom: 3px;
   border-bottom: 3px solid transparent;
 }
 .selector button[aria-pressed='true'] img {
@@ -174,58 +183,65 @@ figcaption {
   text-underline-offset: 4px;
 }
 .description {
-  padding-block: clamp(4px, 2vh, 26px);
+  position: relative;
+  padding: 10px var(--pad) 0;
   min-width: 0;
 }
 h1,
 h2 {
-  font: 480 clamp(45px, 4.55vw, 68px)/1.04 var(--serif);
+  font: 480 clamp(30px, 8.8vw, 43px)/1.04 var(--serif);
   letter-spacing: -0.05em;
   text-wrap: balance;
+}
+h1 {
+  max-width: calc(100% - 99px);
 }
 h2 {
   font-size: clamp(29px, 4vw, 38px);
   margin-block: 20px 12px;
 }
 .caption {
-  font-size: 18px;
-  line-height: 1.42;
-  margin: 17px 0 8px;
+  font-size: 15px;
+  line-height: 1.3;
+  margin: 6px 0;
   max-width: 36ch;
 }
 .stock {
   font-weight: 660;
-  font-size: 15px;
-  margin-top: 18px;
+  position: absolute;
+  top: 12px;
+  right: var(--pad);
+  font-size: 13px;
 }
 dl {
-  margin: 24px 0;
+  margin: 10px 0;
   border-top: var(--rule);
-  padding-top: 14px;
+  padding-top: 7px;
+  font-size: 15px;
   font-variant-numeric: tabular-nums;
 }
 dl div {
   line-height: 1.25;
-  padding: 5px 0;
+  padding: 2px 0;
 }
 dl div:last-child {
   border-top: var(--rule);
-  margin-top: 14px;
-  padding: 16px 0 0;
+  margin-top: 7px;
+  padding: 9px 0 0;
   font-weight: 650;
 }
 dl div:last-child dd {
-  font: 540 30px/1 var(--serif);
+  font: 540 24px/1 var(--serif);
   letter-spacing: -0.04em;
 }
 .cta {
   background: var(--accent);
   color: var(--ink);
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 730;
   width: 100%;
-  min-height: 54px;
-  padding: 11px 20px;
+  min-height: 49px;
+  padding: 10px 15px;
   justify-content: center;
   border-radius: 3px;
 }
@@ -236,8 +252,12 @@ dl div:last-child dd {
   font-size: 26px;
   line-height: 1;
 }
+.spec,
 .note {
-  margin: 10px 0 0;
+  font-size: 13px;
+}
+.note {
+  margin: 5px 0 0;
   text-align: center;
 }
 footer {
@@ -249,14 +269,18 @@ footer {
 dialog {
   width: min(540px, 100%);
   max-width: 100%;
-  max-height: 92dvh;
-  padding: 0 30px 24px;
+  max-height: 100dvh;
+  padding: 0 var(--pad) 24px;
+  margin: auto 0 0;
   color: inherit;
   background: var(--paper);
   border: none;
   overscroll-behavior: contain;
   scroll-padding: 66px 0 92px;
   overflow-wrap: anywhere;
+}
+dialog.form {
+  height: 100dvh;
 }
 dialog::backdrop {
   background: #27121bd1;
@@ -389,6 +413,7 @@ input::placeholder {
   margin-block: 14px;
 }
 .next {
+  font-size: 14px;
   position: sticky;
   bottom: -24px;
   margin-bottom: -24px;
@@ -438,61 +463,54 @@ input::placeholder {
 .status .cta {
   margin-top: 24px;
 }
-@media (max-width: 870px) {
+@media (min-width: 551px) {
   header {
     height: 62px;
   }
   header b {
     font-size: 36px;
   }
+  header span {
+    font-size: 15px;
+  }
   main {
-    display: block;
-    max-width: 620px;
-    margin-inline: auto;
+    margin-top: 1.5vh;
+  }
+  .license {
+    display: inline;
+    margin-left: 0.7em;
   }
   .gallery {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 10px 8px;
-  }
-  figure {
-    display: contents;
-  }
-  .photo {
-    grid-column: 1/-1;
-  }
-  figcaption {
-    margin: 0 0 0 var(--pad);
-    font-size: 12px;
-    overflow-wrap: anywhere;
-  }
-  .selector {
-    margin: 0 var(--pad) 0 0;
-    gap: 7px;
-  }
-  .selector span {
-    display: none;
-  }
-  .selector img {
-    width: 48px;
-    height: 43px;
-    padding-bottom: 3px;
-    margin: 0;
+    row-gap: 10px;
   }
   .description {
-    padding: 18px var(--pad) 0;
+    padding-top: 18px;
+  }
+  h1 {
+    font-size: clamp(45px, 4.55vw, 68px);
+    max-width: none;
   }
   .caption {
-    margin: 8px 0;
     font-size: 16px;
+    line-height: 1.42;
+    margin: 8px 0;
   }
   .stock {
+    position: static;
+    font-size: 15px;
+    margin-top: 10px;
+  }
+  .spec,
+  .note {
+    font-size: 14px;
+  }
+  .note {
     margin-top: 10px;
   }
   dl {
     margin-block: 16px;
     padding-top: 10px;
+    font-size: 16px;
   }
   dl div {
     padding: 3px 0;
@@ -501,83 +519,82 @@ input::placeholder {
     margin-top: 9px;
     padding-top: 11px;
   }
-}
-@media (max-width: 550px) {
-  header {
-    height: 50px;
-  }
-  header span {
-    font-size: 13px;
-  }
-  header b {
-    font-size: 32px;
-  }
-  main {
-    margin-top: 0;
-  }
-  .license {
-    display: block;
-    margin-left: 0;
-  }
-  .gallery {
-    row-gap: 4px;
-  }
-  .description {
-    position: relative;
-    padding-top: 10px;
-  }
-  h1 {
-    font-size: clamp(30px, 8.8vw, 43px);
-    max-width: calc(100% - 99px);
-  }
-  .caption {
-    font-size: 15px;
-    line-height: 1.3;
-    margin: 6px 0;
-  }
-  .stock {
-    position: absolute;
-    top: 12px;
-    right: var(--pad);
-    font-size: 13px;
-  }
-  .spec,
-  .note {
-    font-size: 13px;
-  }
-  .note {
-    margin-top: 5px;
-  }
-  dl {
-    margin: 10px 0;
-    padding-top: 7px;
-    font-size: 15px;
-  }
-  dl div {
-    padding: 2px 0;
-  }
-  dl div:last-child {
-    margin-top: 7px;
-    padding-top: 9px;
-  }
   dl div:last-child dd {
-    font-size: 24px;
+    font-size: 30px;
   }
   .cta {
-    font-size: 16px;
-    min-height: 49px;
-    padding: 10px 15px;
+    font-size: 17px;
+    min-height: 54px;
+    padding: 11px 20px;
   }
   dialog {
-    padding-inline: var(--pad);
-    max-height: 100dvh;
-    margin: auto 0 0;
+    padding-inline: 30px;
+    max-height: 92dvh;
+    margin: auto;
   }
   dialog.form {
-    height: 100dvh;
+    height: auto;
   }
   .next {
+    font-size: 16px;
+  }
+}
+@media (min-width: 871px) {
+  header {
+    height: clamp(62px, 10vh, 100px);
+  }
+  header b {
+    font-size: 44px;
+  }
+  main {
+    display: grid;
+    grid-template-columns: minmax(0, 1.6fr) minmax(340px, 1fr);
+    align-items: start;
+    gap: clamp(38px, 5.8vw, 90px);
+    margin-inline: var(--pad);
+    max-width: none;
+  }
+  .gallery,
+  figure {
+    display: block;
+  }
+  figcaption {
+    margin: 11px 0 0;
     font-size: 14px;
+  }
+  .selector {
+    margin: 28px 0 0;
+    gap: 16px;
+  }
+  .selector span {
+    display: inline;
+  }
+  .selector img {
+    width: 100px;
+    height: 74px;
+    padding-bottom: 4px;
+    margin-bottom: 5px;
+  }
+  .description {
+    padding: clamp(4px, 2vh, 26px) 0;
+  }
+  .caption {
+    margin: 17px 0 8px;
+    font-size: 18px;
+  }
+  .stock {
+    margin-top: 18px;
+  }
+  dl {
+    margin-block: 24px;
+    padding-top: 14px;
+  }
+  dl div {
+    padding: 5px 0;
+  }
+  dl div:last-child {
+    margin-top: 14px;
+    padding-top: 16px;
   }
 }
 @media (max-width: 550px) and (max-height: 700px) {
