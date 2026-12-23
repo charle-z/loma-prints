@@ -73,6 +73,8 @@ El borrado diferido de los datos temporales no libera inventario. Cada cambio mo
 
 ## Si se interrumpe un pago
 
+Si dos consultas coinciden en el último intento, una puede seguir viendo el pago pendiente mientras la otra ya tiene la aprobación o el rechazo. La primera deja el pedido en revisión con la marca `pollLimitReached`. La segunda puede resolverlo si corresponde al mismo pago y a esa versión. Una discrepancia en el importe o en la identidad del pago exige revisión manual. Ninguna consulta puede cambiar un resultado definitivo.
+
 Cada cinco minutos se consultan hasta tres pedidos vencidos en orden de fecha. Si la lectura o el procesamiento de uno falla, se pospone su próxima consulta un minuto. La escritura exige que siga pendiente y que conserve la fecha observada. Así, si cambia entre consultas, prevalece la actualización concurrente. La reprogramación no cobra, no altera el inventario ni consume una comprobación de la pasarela. Un cuarto pedido vencido puede avanzar en el siguiente ciclo. Si tampoco se puede escribir en la base, el proceso registra el fallo y continúa con el lote. La indexación es eventual.
 
 ## Recuperación de la tabla

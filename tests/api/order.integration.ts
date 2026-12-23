@@ -317,6 +317,43 @@ it('recovers after closing the browser and tolerates a duplicate status update',
   expect(await record(k, 'delivery')).toBeDefined()
   clock.mockRestore()
 })
+it.each([
+  ['APPROVED', 'PENDING', 'APPROVED'],
+  ['DECLINED', 'PENDING', 'DECLINED'],
+  ['APPROVED', 'mismatch', 'REVIEW'],
+] as const)(
+  'handles a concurrent %s after %s at the polling limit',
+  async (reply, first, status) => {
+    const k = randomUUID()
+    provider.charge.mockImplementationOnce(async (o) => payment(o, 'PENDING'))
+    await service.pay(k, input)
+    const order = await savedOrder(k)
+    await db.send(
+      new UpdateCommand({
+        TableName,
+        Key: { pk: order.attemptId, sk: 'payment' },
+        UpdateExpression: 'SET checks=:limit, due=:now',
+        ExpressionAttributeValues: { ':limit': 16, ':now': 1 },
+      }),
+    )
+    provider.lookup
+      .mockImplementationOnce(async () => {
+        expect(await service.check(k)).toMatchObject({ value: { status: 'REVIEW' } })
+        return payment(order, reply)
+      })
+      .mockResolvedValueOnce(
+        first === 'mismatch'
+          ? payment(order, 'APPROVED', { id: 'other' })
+          : payment(order, first),
+      )
+    expect(await service.refresh(order.attemptId)).toMatchObject({ value: { status } })
+    expect(await service.check(k)).toMatchObject({ value: { status } })
+    expect(await stock()).toBe(status === 'DECLINED' ? 1 : 0)
+    expect(Boolean(await record(k, 'delivery'))).toBe(status === 'APPROVED')
+    expect(provider.lookup).toHaveBeenCalledTimes(2)
+    expect(provider.charge).toHaveBeenCalledTimes(1)
+  },
+)
 it('expires a lost response to manual review and stops polling', async () => {
   const k = randomUUID()
   provider.charge.mockImplementationOnce(async (o) => payment(o, 'PENDING'))

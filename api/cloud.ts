@@ -3,7 +3,8 @@ import serverless from '@codegenie/serverless-express'
 import { CheckoutService } from './checkout'
 import { application } from './http'
 import { credentials, Sandbox, baseURL, tokenizationKey } from './payments'
-import { Inventory, seed } from './store'
+import { Inventory } from './store'
+import { seed } from './seed'
 async function initialize() {
   const { Parameter } = await new SSMClient({}).send(
     new GetParameterCommand({ Name: process.env.PARAMETER, WithDecryption: true }),

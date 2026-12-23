@@ -207,6 +207,15 @@ it('retries a contested reservation and release without repeating the charge', a
   expect(send.mock.calls[1][0].input).toEqual(send.mock.calls[2][0].input)
   expect(send.mock.calls[3][0].input).toEqual(send.mock.calls[4][0].input)
 })
+it('distinguishes a price change during reservation from an exhausted print', async () => {
+  mockDb()
+    .mockImplementationOnce(async () => ({ Items: [print] }))
+    .mockImplementationOnce(() => Promise.reject(conflict))
+    .mockImplementationOnce(async () => ({}))
+    .mockImplementationOnce(async () => ({ Items: [{ ...print, price: print.price + 10000 }] }))
+  expect(await service.pay(randomUUID(), input)).toEqual({ ok: false, error: 'CHANGED' })
+  expect(provider.charge).not.toHaveBeenCalled()
+})
 it('bounds stock retries and never charges without a reservation', async () => {
   const send = mockDb()
     .mockImplementationOnce(async () => ({ Items: [print] }))
@@ -242,6 +251,7 @@ it('distinguishes a lost race from a database outage without making a charge', a
       .mockImplementationOnce(async () => ({ Items: [print] }))
       .mockImplementationOnce(() => Promise.reject(conflict))
       .mockImplementationOnce(async () => ({ Item }))
+    if (!Item) send.mockImplementationOnce(async () => ({ Items: [{ ...print, stock: 0 }] }))
     expect(await service.pay(randomUUID(), input)).toMatchObject({ error })
   }
   send

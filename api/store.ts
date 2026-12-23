@@ -10,7 +10,7 @@ import {
   PutCommand,
 } from '@aws-sdk/lib-dynamodb'
 import { Order, Store, StockEffect, success, fail } from './ports'
-import { Product, Shipping, type posters } from '../shared/checkout'
+import { Product, Shipping } from '../shared/checkout'
 export const TableName = process.env.TABLE || 'loma-local'
 const client = new DynamoDBClient(
   process.env.AWS_LAMBDA_FUNCTION_NAME
@@ -174,12 +174,17 @@ export class Inventory implements Store {
   }
   async save(previous: Order, next: Order, effect: StockEffect) {
     const terminal = next.status !== 'PENDING'
+    // A final reply already in flight may overtake the last poll, never a manual hold or final decision.
+    const canSettle = previous.remote && effect !== 'hold'
+    const condition = '#s=:p AND checks=:old'
     const values = {
       ':status': next.status,
       ':c': next.checks,
       ':old': previous.checks,
       ':p': 'PENDING',
       ':remote': next.remote ?? null,
+      ':limit': next.pollLimitReached ?? false,
+      ...(canSettle ? { ':review': 'REVIEW', ':yes': true } : {}),
       ':due': next.due,
       ':now': Date.now(),
     }
@@ -192,9 +197,11 @@ export class Inventory implements Store {
                 TableName,
                 Key: row(previous.attemptId),
                 UpdateExpression:
-                  'SET #s=:status, checks=:c, #r=:remote, modified=:now' +
+                  'SET #s=:status, checks=:c, #r=:remote, modified=:now, pollLimitReached=:limit' +
                   (terminal ? ' REMOVE #q, due' : ', due=:due'),
-                ConditionExpression: '#s=:p AND checks=:old',
+                ConditionExpression: canSettle
+                  ? `(${condition}) OR (#r=:remote AND checks=:c AND (#s=:p OR (#s=:review AND pollLimitReached=:yes)))`
+                  : condition,
                 ExpressionAttributeNames: {
                   '#s': 'status',
                   '#r': 'remote',
@@ -271,36 +278,6 @@ export class Inventory implements Store {
             ':prior': due,
             ':later': Date.now() + 60000,
           },
-        }),
-      )
-    } catch (e) {
-      if (!conditionFailed(e)) throw e
-    }
-  }
-}
-export async function seed() {
-  const stockByPrint = {
-    colina: 12,
-    rio: 8,
-    cumbre: 5,
-    cristo: 6,
-    gato: 6,
-    fernando: 6,
-  } satisfies Record<(typeof posters)[number]['id'], number>
-  for (const [id, stock] of Object.entries(stockByPrint)) {
-    try {
-      await db.send(
-        new PutCommand({
-          TableName,
-          Item: {
-            ...row('prints', id),
-            id,
-            price: 4200000,
-            fee: 200000,
-            shipping: 800000,
-            stock,
-          },
-          ConditionExpression: 'attribute_not_exists(pk)',
         }),
       )
     } catch (e) {

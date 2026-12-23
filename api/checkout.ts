@@ -76,12 +76,20 @@ export class CheckoutService {
     input: Checkout,
   ): Promise<Result<{ order: Order; created: boolean }>> {
     const fingerprint = hash(JSON.stringify(input))
-    const product = (await this.store.catalog()).find((item) => item.id === input.product)
-    const existing = async (otherwise: 'CHANGED' | 'MISSING' | 'SOLD_OUT') => {
+    const readProduct = async () =>
+      (await this.store.catalog()).find((item) => item.id === input.product)
+    const product = await readProduct()
+    const existing = async (otherwise: 'CHANGED' | 'MISSING' | 'CONFLICT') => {
       const prior = await this.store.read(attemptId)
-      if (!prior.ok) return prior.error === 'MISSING' ? fail(otherwise) : prior
-      if (prior.value.fingerprint !== fingerprint) return fail('REUSED')
-      return success({ order: prior.value, created: false })
+      if (prior.ok) {
+        if (prior.value.fingerprint !== fingerprint) return fail('REUSED')
+        return success({ order: prior.value, created: false })
+      }
+      if (prior.error !== 'MISSING') return prior
+      if (otherwise !== 'CONFLICT') return fail(otherwise)
+      const current = await readProduct()
+      if (!current) return fail('MISSING')
+      return fail(current.stock === 0 && total(current) === input.quoted ? 'SOLD_OUT' : 'CHANGED')
     }
     if (!product) return existing('MISSING')
     if (total(product) !== input.quoted) return existing('CHANGED')
@@ -97,7 +105,7 @@ export class CheckoutService {
     }
     const reserved = await this.store.reserve(order, product, input.customer)
     if (reserved.ok) return success({ order: reserved.value, created: true })
-    return existing('SOLD_OUT')
+    return existing('CONFLICT')
   }
   async pay(key: unknown, data: unknown) {
     return andThen(attemptKey(key), async (attemptId) => {
@@ -137,10 +145,18 @@ export class CheckoutService {
     const remote = checked.ok ? checked.value.id : order.remote
     const observed = checked.ok ? checked.value.status : recover(order, checked.error)
     const checks = order.checks + 1
-    const status = observed === 'PENDING' && checks > 16 ? 'REVIEW' : observed
+    const pollLimitReached = observed === 'PENDING' && checks > 16
+    const status = pollLimitReached ? 'REVIEW' : observed
     const due =
       status === 'PENDING' ? Date.now() + Math.min(60000, 1000 * 2 ** checks) : undefined
-    const result = await this.saveOutcome(order, { ...order, status, remote, due, checks })
+    const result = await this.saveOutcome(order, {
+      ...order,
+      status,
+      remote,
+      due,
+      checks,
+      pollLimitReached,
+    })
     console.info(
       JSON.stringify({
         event: 'payment',

@@ -6,6 +6,7 @@ export type Order = Receipt & {
   remote?: string
   due?: number
   checks: number
+  pollLimitReached?: boolean
 }
 export type Payment = {
   id: string
