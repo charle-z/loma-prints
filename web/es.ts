@@ -46,6 +46,7 @@ export const spanish = {
   reserved: 'Tu afiche quedó reservado. La entrega es de prueba.',
   released: 'Liberamos tu reserva. Puedes consultar la disponibilidad en la tienda.',
   viewStatus: 'Ver estado del pago',
+  statusUnavailable: 'No pudimos actualizar el estado. Vuelve a consultarlo antes de pagar.',
   checking: 'Consultando…',
   checkStatus: 'Consultar estado',
   back: 'Volver a la tienda',

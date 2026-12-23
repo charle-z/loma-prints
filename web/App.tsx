@@ -1,61 +1,14 @@
-import { useState, useEffect, useRef, useCallback, ReactNode } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
-import { posters, Product, Checkout, money } from '../shared/checkout'
-import { usePaymentStatus } from './usePaymentStatus'
+import { posters, Checkout } from '../shared/checkout'
+import { Sheet, Summary, PaymentStatus } from './CheckoutViews'
 import { Fields } from './Fields'
 import { catalog, transact, ApiError } from './client'
-import { choose, enter, send, status, StateView, remember, draft } from './store'
+import { choose, enter, send, status, StateView, remember } from './store'
 import type { Message } from './es'
-import { Language, Switch, useLocale } from './language'
-import { Print, size, Ticket } from './Print'
-function Sheet({
-  children,
-  close,
-  step,
-}: {
-  children: ReactNode
-  close?: () => void
-  step: string
-}) {
-  const { t } = useLocale()
-  const ref = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
-    const el = ref.current!
-    el.showModal()
-    el.querySelector('h2')?.focus()
-    return () => el.close()
-  }, [])
-  return (
-    <dialog
-      ref={ref}
-      aria-labelledby="heading"
-      className={step}
-      closedby={close ? 'closerequest' : 'none'}
-      onClose={({ currentTarget }) => {
-        if (!currentTarget.isConnected || currentTarget.open) return
-        if (step === 'status') currentTarget.showModal()
-        else close?.()
-      }}
-      onCancel={(e) => {
-        e.preventDefault()
-        close?.()
-      }}
-    >
-      <div className="bar">
-        <span>
-          <b>Loma</b> · {t('sandbox')}
-        </span>
-        <Switch />
-        {close && (
-          <button onClick={close} aria-label={t('close')}>
-            ×
-          </button>
-        )}
-      </div>
-      {children}
-    </dialog>
-  )
-}
+import { Language, useLocale } from './language'
+import { Print } from './Print'
+
 export default function App() {
   return (
     <Language>
@@ -106,14 +59,18 @@ function useExpiry(until: number | undefined, expired: () => boolean) {
 function Shop() {
   const { t } = useLocale()
   const dispatch = useDispatch()
-  const { item, step, receipt, until } = useSelector((s: StateView) => s.purchase)
+  const { item, step, receipt, until, key } = useSelector((s: StateView) => s.purchase)
   const { data, failed, refresh } = useCatalog()
   const [error, setError] = useState<Message | ''>('')
   const [order, setOrder] = useState<Checkout>()
   const lock = useRef(false)
   const [preview, setPreview] = useState<string>()
+  const [checkingReview, setCheckingReview] = useState(false)
   const art = posters.find((poster) => poster.id === (preview ?? item)) ?? posters[0]
   const product = data?.products.find((item) => item.id === art.id)
+  useEffect(() => {
+    if (product?.stock === 0 && (step === 'form' || step === 'summary')) dispatch(choose(item))
+  }, [product, step, dispatch, item])
   const payButton = useRef<HTMLButtonElement>(null)
   const restoreFocus = useRef(false)
   useEffect(() => {
@@ -148,6 +105,20 @@ function Shop() {
   function select(id: string) {
     if (data) setError('')
     dispatch(choose(id))
+  }
+  async function viewStatus() {
+    if (!key || checkingReview) return
+    setCheckingReview(true)
+    setError('')
+    try {
+      const current = await transact(key)
+      dispatch(status(current))
+      setPreview(undefined)
+    } catch {
+      setError('statusUnavailable')
+    } finally {
+      setCheckingReview(false)
+    }
   }
   function edit() {
     if (expired()) return
@@ -184,10 +155,12 @@ function Shop() {
       >
         {preview ? (
           <>
-            <button className="cta" onClick={() => setPreview(undefined)}>
-              {t('viewStatus')}
+            <button className="cta" disabled={checkingReview} onClick={viewStatus}>
+              {t(checkingReview ? 'checking' : 'viewStatus')}
             </button>
-            <p className="note">{t('REVIEW')}</p>
+            <p className="note">
+              {t('REVIEW')} · {receipt?.reference}
+            </p>
           </>
         ) : product ? (
           <>
@@ -215,7 +188,7 @@ function Shop() {
           <p role="status">{t('loadingStock')}</p>
         )}
       </Print>
-      {step === 'form' && product && data && (
+      {step === 'form' && product && product.stock > 0 && data && (
         <Sheet step={step} key={step} close={() => home()}>
           <Fields
             product={product}
@@ -229,7 +202,7 @@ function Shop() {
           />
         </Sheet>
       )}
-      {step === 'summary' && product && (
+      {step === 'summary' && product && product.stock > 0 && (
         <Sheet step={step} key={step} close={() => home()}>
           <Summary
             product={product}
@@ -247,128 +220,5 @@ function Shop() {
         <PaymentStatus name={art.name} onClosed={onClosed} home={home} />
       )}
     </>
-  )
-}
-function Summary({
-  product,
-  name,
-  customer: currentCustomer,
-  installments: currentPlan,
-  amount,
-  pay,
-  edit,
-  error,
-}: {
-  product: Product
-  name: string
-  customer?: Checkout['customer']
-  installments?: number
-  amount?: number
-  pay: () => void
-  edit: () => void
-  error: Message | ''
-}) {
-  const { t, en } = useLocale()
-  const [saved] = useState(draft)
-  const customer = currentCustomer ?? saved
-  const installments = currentPlan ?? saved.installments
-  return (
-    <>
-      <h2 tabIndex={-1} id="heading">
-        {t('summary')}
-      </h2>
-      <div className="thumb">
-        <img width="70" height="52" src={'/' + product.id + '.webp'} alt="" />
-        <p>
-          <b>{name}</b>
-          <br />
-          {size}
-          <br />
-          {installments === 1 ? t('once') : installments + t('installments')}
-        </p>
-      </div>
-      <p>
-        <strong>
-          {t('shipTo')} {customer.name}
-        </strong>
-        <br />
-        {customer.address}, {customer.city}
-        <br />
-        {customer.email}
-      </p>
-      <Ticket product={product} />
-      {error && <p role="alert">{t(error)}</p>}
-      {amount !== undefined ? (
-        <>
-          <button className="cta" onClick={pay}>
-            {t('pay')} {money(amount, en)}
-          </button>
-          <button className="edit" onClick={edit}>
-            {t('edit')}
-          </button>
-        </>
-      ) : (
-        <>
-          <p role="status">{t('reenterCard')}</p>
-          <button className="cta" onClick={edit}>
-            {t('enterCard')}
-          </button>
-        </>
-      )}
-    </>
-  )
-}
-
-function PaymentStatus({
-  name,
-  onClosed,
-  home,
-}: {
-  name: string
-  onClosed: () => void
-  home: () => void
-}) {
-  const { t, en } = useLocale()
-  const { step, key, receipt } = useSelector((s: StateView) => s.purchase)
-  const result = receipt?.status ?? 'PENDING'
-  const detail =
-    result === 'REVIEW'
-      ? 'manualReview'
-      : result === 'PENDING'
-        ? 'waiting'
-        : result === 'APPROVED'
-          ? 'reserved'
-          : 'released'
-  const { checking, retry } = usePaymentStatus(
-    step === 'status' && result === 'PENDING' ? key : undefined,
-    !!receipt,
-    onClosed,
-  )
-
-  return (
-    <Sheet step="status" close={result === 'PENDING' ? undefined : () => home()}>
-      <h2 tabIndex={-1} id="heading" aria-live="polite">
-        {t(result)}
-      </h2>
-      {receipt && (
-        <p className="receipt">
-          <strong>
-            {name} · {money(receipt.amount, en)} COP
-          </strong>
-          <br />
-          {t('reference')} <code>{receipt.reference}</code>
-        </p>
-      )}
-      <p>{t(detail)}</p>
-      {result === 'PENDING' ? (
-        <button className="cta" disabled={step === 'sending' || checking} onClick={retry}>
-          {t(checking ? 'checking' : 'checkStatus')}
-        </button>
-      ) : (
-        <button className="cta" onClick={() => home()}>
-          {t('back')}
-        </button>
-      )}
-    </Sheet>
   )
 }
