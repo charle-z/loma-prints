@@ -1,4 +1,9 @@
 import { path, Checkout, Product, Receipt } from '../shared/checkout'
+export class ApiError extends Error {
+  constructor(readonly code: string) {
+    super(code)
+  }
+}
 async function json<T>(url: string, init?: RequestInit): Promise<T> {
   const r = await fetch(url, {
     ...init,
@@ -8,7 +13,7 @@ async function json<T>(url: string, init?: RequestInit): Promise<T> {
   })
   if (!r.ok) {
     if (r.status === 400 || r.status === 409 || r.status === 404)
-      throw Error((await r.json()).code)
+      throw new ApiError((await r.json()).code)
     throw Error('UNAVAILABLE')
   }
   return r.json()
