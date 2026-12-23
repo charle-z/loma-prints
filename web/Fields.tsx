@@ -15,7 +15,11 @@ import { draft, remember, StateView } from './store'
 import { useLocale } from './language'
 import { field, useCardInput } from './useCardInput'
 const get = (f: HTMLFormElement, k: string) => field(f, k).value.trim()
-const expiry = (value: string) => value.replace(/^(\d\d)(\d)/, '$1/$2')
+const expiry = (value: string) =>
+  value
+    .replace(/^(\d)\//, '0$1/')
+    .replace(/\D/g, '')
+    .replace(/^(\d\d)(\d)/, '$1/$2')
 function shipping(f: HTMLFormElement): Shipping {
   return {
     name: get(f, 'name'),
@@ -208,9 +212,7 @@ export function Fields({ product, gateway, review, expired }: Props) {
               }}
               onChange={(e) => {
                 if (e.target.selectionStart !== e.target.value.length) return
-                e.target.value = expiry(
-                  e.target.value.replace(/^(\d)\//, '0$1/').replace(/\D/g, ''),
-                )
+                e.target.value = expiry(e.target.value)
               }}
             />
           </label>
