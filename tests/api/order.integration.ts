@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { GetCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
-import { CheckoutService, Payments } from '../../api/checkout'
+import { CheckoutService, Order, Payments } from '../../api/checkout'
 import { Inventory, db, TableName } from '../../api/store'
 import { setup } from '../../api/seed'
 import { total, posters } from '../../shared/checkout'
@@ -155,6 +155,50 @@ it.each([null, { currency: 'USD' }, { amount_in_cents: 10 }, { reference: 'wrong
     expect(await record(k, 'delivery')).toBeUndefined()
   },
 )
+it('lets a fourth payment advance even when the first three reads keep failing', async () => {
+  await reset(4)
+  const orders: Order[] = []
+  provider.charge.mockImplementation(async (o) => payment(o, 'PENDING'))
+  for (let i = 0; i < 4; i++) {
+    const k = randomUUID()
+    await service.pay(k, input)
+    const order = await savedOrder(k)
+    orders.push(order)
+    await db.send(
+      new UpdateCommand({
+        TableName,
+        Key: { pk: order.pk, sk: 'payment' },
+        UpdateExpression: 'SET due=:at',
+        ExpressionAttributeValues: { ':at': i + 1 },
+      }),
+    )
+  }
+  const last = orders[3]
+  const jammed = new Set(orders.slice(0, 3).map((o) => o.pk))
+  const read = dbStore.read.bind(dbStore)
+  const spy = jest.spyOn(dbStore, 'read').mockImplementation(async (pk) => {
+    if (jammed.has(pk)) throw Error('temporary read failure')
+    return read(pk)
+  })
+  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+  try {
+    provider.lookup.mockResolvedValueOnce(payment(last))
+    await service.reconcile()
+    expect(provider.lookup).not.toHaveBeenCalled()
+    await service.reconcile()
+    await dbStore.defer(last.pk, 4)
+    expect(await read(last.pk)).toMatchObject({ status: 'APPROVED' })
+    expect((await dbStore.fulfillment(last.pk))?.delivery?.state).toBe('ASSIGNED')
+    for (const pk of jammed)
+      expect(await read(pk)).toMatchObject({ status: 'PENDING', checks: 1 })
+    expect(provider.charge).toHaveBeenCalledTimes(4)
+    expect(provider.lookup).toHaveBeenCalledTimes(1)
+    expect(await stock()).toBe(0)
+  } finally {
+    spy.mockRestore()
+    warn.mockRestore()
+  }
+})
 it('recovers after closing the browser and tolerates a duplicate status update', async () => {
   const k = randomUUID()
   provider.charge.mockImplementationOnce(async (o) => payment(o, 'PENDING'))

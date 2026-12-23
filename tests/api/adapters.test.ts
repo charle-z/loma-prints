@@ -160,7 +160,7 @@ it('reconciles the due index by lookup only, preserving a concurrent winner', as
     remote: 'p1',
   }
   const send = mockDb()
-    .mockImplementationOnce(async () => ({ Items: [{ pk: 'k' }] }))
+    .mockImplementationOnce(async () => ({ Items: [{ pk: 'k', due: Date.now() }] }))
     .mockImplementationOnce(async () => ({ Item: o }))
     .mockImplementationOnce(() => Promise.reject(conflict))
     .mockImplementationOnce(async () => ({ Item: { ...o, status: 'APPROVED' } }))
