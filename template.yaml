@@ -115,6 +115,55 @@ Resources:
             Input: '{"task":"reconcile"}'
             RetryPolicy:
               MaximumRetryAttempts: 0
+  ServerErrors:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: Inspect API errors in the access log before retrying any payment.
+      Namespace: AWS/ApiGateway
+      MetricName: 5xx
+      Dimensions:
+        - { Name: ApiId, Value: !Ref Endpoint }
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      Threshold: 1
+      TreatMissingData: notBreaching
+  SlowResponse:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: Compare HTTP response times with gateway duration.
+      Namespace: AWS/ApiGateway
+      MetricName: Latency
+      Dimensions:
+        - { Name: ApiId, Value: !Ref Endpoint }
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 1
+      ComparisonOperator: GreaterThanThreshold
+      Threshold: 8000
+      TreatMissingData: notBreaching
+  AttentionEvents:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref Logs
+      FilterPattern: '?REVIEW ?reconcile_attention ?gateway_error'
+      MetricTransformations:
+        - MetricNamespace: !Ref AWS::StackName
+          MetricName: PaymentAttention
+          MetricValue: '1'
+  PaymentAttention:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: Inspect overdue or failed reconciliation, manual review and gateway errors.
+      Namespace: !Ref AWS::StackName
+      MetricName: PaymentAttention
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      Threshold: 1
+      TreatMissingData: notBreaching
   CostAlert:
     Type: AWS::Budgets::Budget
     Properties:
