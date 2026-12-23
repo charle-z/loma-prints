@@ -1,10 +1,11 @@
+import { posters } from '../../shared/checkout'
 import '@testing-library/jest-dom'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { Provider } from 'react-redux'
 import App from '../../web/App'
 import { makeStore, draft, remember } from '../../web/store'
 import { brand, validate, tokenize, policies } from '../../web/client'
-const products = ['colina', 'rio', 'cumbre'].map((id) => ({
+const products = posters.map(({ id }) => ({
   id,
   price: 4200000,
   shipping: 800000,
@@ -208,11 +209,13 @@ it('validates, edits and exits a review', async () => {
   expect(screen.getByLabelText(/Número de tarjeta/)).toHaveAccessibleDescription(
     'Revisa el número de la tarjeta.',
   )
-  type('card', '5555555555554444')
   const calls = fetcher.mock.calls.length
-  await click('Revisar compra')
-  expect(await screen.findByRole('alert')).toHaveTextContent('Visa de ejemplo')
-  expect(fetcher).toHaveBeenCalledTimes(calls)
+  for (const number of ['5555555555554444', '378282246310005', '30569309025904']) {
+    type('card', number)
+    await click('Revisar compra')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Visa de ejemplo')
+    expect(fetcher).toHaveBeenCalledTimes(calls)
+  }
   type('card', '4242424242424242')
   await click('Revisar compra')
   await click('Cambiar datos')
@@ -445,9 +448,14 @@ const sample = {
   exp_year: '34',
   cvc: '123',
 }
-it('detects both card networks and supports the last day of expiry', () => {
+it('recognizes card prefixes and supports the last day of expiry', () => {
   expect(brand('2221')).toBe('Mastercard')
   expect(brand('55')).toBe('Mastercard')
+  expect(brand('34')).toBe('Amex')
+  expect(brand('37')).toBe('Amex')
+  for (const prefix of ['300', '305', '3095', '36', '38', '39'])
+    expect(brand(prefix)).toBe('Diners Club')
+  for (const prefix of ['3', '306', '309', '3096', '2220', '2721']) expect(brand(prefix)).toBe('')
   expect(brand('4')).toBe('VISA')
   expect(validate(sample, new Date(2034, 11, 31))).toBe('')
   expect(validate(sample, new Date(2035, 0, 1))).toBeTruthy()

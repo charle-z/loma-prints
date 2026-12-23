@@ -24,7 +24,7 @@ flowchart LR
 
 ## Límites
 
-Una primera visita usa siete solicitudes al mismo origen. Las tres miniaturas viajan con la aplicación y solo la foto seleccionada se descarga a tamaño completo. API Gateway admite una ráfaga de 30 solicitudes para dar margen a varias aperturas simultáneas. La tasa sostenida sigue en cinco por segundo para la demostración.
+Una primera visita usa siete solicitudes al mismo origen. Las seis miniaturas viajan con la aplicación y solo la foto seleccionada se descarga a tamaño completo. API Gateway admite una ráfaga de 30 solicitudes para dar margen a varias aperturas simultáneas. La tasa sostenida sigue en cinco por segundo para la demostración.
 
 El controlador HTTP y la tarea programada llaman al mismo servicio de compra. Este depende de dos puertos, inventario y pagos. Cambiar la pasarela por una simulación no cambia las reglas de reserva, entrega ni conciliación. Los errores de negocio interrumpen la operación antes del siguiente efecto. Por ejemplo, un importe modificado se rechaza antes de reservar. Un fallo de transporte después de cobrar puede tener un resultado incierto y requiere conciliación.
 
@@ -42,7 +42,7 @@ Una tabla, cuatro tipos de fila. El índice disperso contiene solo los pagos pen
 
 | PK                             | SK            | Información                                                              | Acceso                                          |
 | ------------------------------ | ------------- | ------------------------------------------------------------------------ | ----------------------------------------------- |
-| prints                         | id del afiche | Precio y tarifas en centavos, disponibilidad                             | Consulta consistente del catálogo de tres       |
+| prints                         | id del afiche | Precio y tarifas en centavos, disponibilidad                             | Consulta consistente del catálogo de seis       |
 | SHA-256 de la clave de intento | payment       | Estado, referencia local y externa, importes, versión y próxima revisión | Lectura consistente y actualización condicional |
 | misma clave                    | customer      | Nombre, correo y destino ficticios                                       | Escritura conjunta con la reserva               |
 | misma clave                    | delivery      | Producto y referencia de compra asignados                                | Solo al aprobar                                 |

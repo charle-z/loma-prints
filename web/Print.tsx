@@ -5,8 +5,11 @@ import { Switch, useLocale } from './language'
 import colina from './thumbnails/colina.webp?inline'
 import cumbre from './thumbnails/cumbre.webp?inline'
 import rio from './thumbnails/rio.webp?inline'
+import cristo from './thumbnails/cristo.webp?inline'
+import gato from './thumbnails/gato.webp?inline'
+import fernando from './thumbnails/fernando.webp?inline'
 
-const thumbnails = { colina, cumbre, rio }
+const thumbnails = { colina, cumbre, rio, cristo, gato, fernando }
 export const size = '40 × 30 cm'
 type Art = (typeof posters)[number]
 function Gallery({ art, select }: { art: Art; select?: (id: string) => void }) {
@@ -21,7 +24,7 @@ function Gallery({ art, select }: { art: Art; select?: (id: string) => void }) {
           alt={t(art.id)}
           fetchPriority="high"
           width="864"
-          height={art.id === 'colina' ? 578 : 648}
+          height={art.height}
         />
         <figcaption>
           {t('credit')}{' '}
@@ -39,6 +42,7 @@ function Gallery({ art, select }: { art: Art; select?: (id: string) => void }) {
             key={x.id}
             aria-pressed={art.id === x.id}
             aria-label={x.name}
+            title={x.name}
             disabled={!select}
             onClick={() => select?.(x.id)}
           >

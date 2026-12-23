@@ -84,4 +84,4 @@ El despliegue necesita un parámetro privado SecureString con las tres variables
 
 Antes del despliegue, comprueba que la cuenta tenga una región de notificaciones activa en AWS User Notifications. Si no hay ninguna, [configura el centro regional](https://docs.aws.amazon.com/notifications/latest/userguide/getting-started.html) una sola vez. Usa un contacto de correo de la cuenta, confirma su activación y pasa su ARN en `OperationsContactArn`. La plantilla solo gestiona la asociación a las tres alarmas. Los avisos del presupuesto usan `AlertEmail` por separado.
 
-Solo en una instalación nueva, invoca la función una vez con `{"task":"seed"}` para inicializar los productos. No hay una ruta HTTP de inicialización.
+Al instalar la tienda o añadir afiches, invoca la función con `{"task":"seed"}`. Solo crea los productos que faltan y conserva las existencias de los demás, incluso si están agotados. No hay una ruta HTTP de inicialización.

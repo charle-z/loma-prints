@@ -9,7 +9,7 @@ export const options = {
 export default function () {
   const r = http.get('http://127.0.0.1:3137/api/products')
   check(r, {
-    'catalog with 3 prints': (r) => r.status === 200 && r.json('products').length === 3,
+    'catalog with 6 prints': (r) => r.status === 200 && r.json('products').length === 6,
   })
   sleep(0.6)
 }

@@ -148,9 +148,9 @@ export function Fields({ product, gateway, review, expired }: Props) {
           />
         </label>
         {feedback('card')}
-        {issuer === 'Mastercard' && problem?.field !== 'card' && (
+        {issuer && issuer !== 'VISA' && problem?.field !== 'card' && (
           <p role="status" className="hint">
-            {t('testVisa')}
+            {t('useTestVisa')}
           </p>
         )}
         <div className="pair">

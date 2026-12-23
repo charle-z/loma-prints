@@ -1,3 +1,4 @@
+import { posters } from '../../shared/checkout'
 import { randomUUID } from 'node:crypto'
 import { CheckoutService } from '../../api/checkout'
 import type { Order, Payments } from '../../api/ports'
@@ -281,7 +282,7 @@ it('never resets stock when seeding an existing table', async () => {
     .mockImplementationOnce(() => Promise.reject(conditional('ResourceInUseException')))
     .mockImplementationOnce(() => Promise.reject(conditional('ConditionalCheckFailedException')))
   await setup()
-  expect(send).toHaveBeenCalledTimes(4)
+  expect(send).toHaveBeenCalledTimes(1 + posters.length)
   for (const [call] of send.mock.calls.slice(1))
     expect(call.input).toMatchObject({ ConditionExpression: 'attribute_not_exists(pk)' })
 })

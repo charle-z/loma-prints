@@ -76,15 +76,19 @@ export function brand(n: string) {
   const bin = Number(n.slice(0, 4))
   if (/^4/.test(n)) return 'VISA'
   if (/^5[1-5]/.test(n) || (bin >= 2221 && bin <= 2720)) return 'Mastercard'
+  if (/^3[47]/.test(n)) return 'Amex'
+  if (/^3(?:0[0-5]|095|[689])/.test(n)) return 'Diners Club'
   return ''
 }
 export function validate(card: Card, now = new Date()): '' | { field: string; message: Message } {
   const digits = card.number
+  const network = brand(digits)
+  if (network && network !== 'VISA') return { field: 'card', message: 'useTestVisa' }
   const checksum = [...digits].reduce((s, d, i) => {
     const n = Number(d) * (i % 2 ? 1 : 2)
     return s + (n > 9 ? n - 9 : n)
   }, 0)
-  if (!brand(digits) || digits.length !== 16 || checksum % 10 !== 0 || !/^\d+$/.test(digits))
+  if (!network || digits.length !== 16 || checksum % 10 !== 0 || !/^\d+$/.test(digits))
     return { field: 'card', message: 'invalidCard' }
   if (!['4242424242424242', '4111111111111111'].includes(digits))
     return { field: 'card', message: 'useTestVisa' }
