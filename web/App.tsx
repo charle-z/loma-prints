@@ -60,7 +60,7 @@ function Gallery({
   select,
 }: {
   art: (typeof posters)[number]
-  select: (id: string) => void
+  select?: (id: string) => void
 }) {
   const { t } = useLocale()
   return (
@@ -90,7 +90,8 @@ function Gallery({
             key={x.id}
             aria-pressed={art.id === x.id}
             aria-label={x.name}
-            onClick={() => select(x.id)}
+            disabled={!select}
+            onClick={() => select?.(x.id)}
           >
             <img src={'/' + x.id + '.webp'} alt="" width="80" height="56" />
             <span>{x.name}</span>
@@ -167,7 +168,7 @@ function useCatalog() {
 function Shop() {
   const { t, en } = useLocale()
   const dispatch = useDispatch()
-  const { item, step, key, receipt, until } = useSelector((s: StateView) => s.purchase)
+  const { item, step, receipt, until } = useSelector((s: StateView) => s.purchase)
   const { data, failed, refresh } = useCatalog()
   const [error, setError] = useState('')
   const [order, setOrder] = useState<Checkout>()
@@ -175,11 +176,9 @@ function Shop() {
   const [preview, setPreview] = useState<string>()
   const art = posters.find((p) => p.id === (preview ?? item)) ?? posters[0]
   const p = data?.products.find((p) => p.id === art.id)
-  const result = receipt?.status ?? 'PENDING'
   const saved = step === 'summary' && !order ? draft() : undefined
   const customer = order?.customer ?? saved
   const installments = order?.installments ?? saved?.installments
-  const pending = result === 'PENDING' || result === 'REVIEW'
   const expired = useCallback(() => {
     if (!until || lock.current || Date.now() < until) return false
     setOrder(undefined)
@@ -206,16 +205,11 @@ function Shop() {
     setError('No se creó el pedido. Puedes volver a intentarlo.')
     refresh()
   }, [dispatch, item, refresh])
-  const { checking, retry } = usePaymentStatus(
-    step === 'status' && result === 'PENDING' ? key : undefined,
-    !!receipt,
-    onClosed,
-  )
   function home(message = '') {
     lock.current = false
     setOrder(undefined)
     setError(message)
-    if (result === 'REVIEW') setPreview(item)
+    if (receipt?.status === 'REVIEW') setPreview(item)
     else dispatch(choose(art.id))
     refresh()
   }
@@ -255,11 +249,16 @@ function Shop() {
       <main>
         <Gallery
           art={art}
-          select={(id) => {
-            if (data) setError('')
-            if (preview) setPreview(id)
-            else dispatch(choose(id))
-          }}
+          select={
+            preview
+              ? setPreview
+              : step === 'shop'
+                ? (id) => {
+                    if (data) setError('')
+                    dispatch(choose(id))
+                  }
+                : undefined
+          }
         />
         <section className="description" aria-labelledby="place">
           <h1 id="place" aria-live="polite">
@@ -383,39 +382,62 @@ function Shop() {
         </Sheet>
       )}
       {!preview && (step === 'status' || step === 'sending') && (
-        <Sheet step="status" close={result === 'PENDING' ? undefined : () => home()}>
-          <h2 tabIndex={-1} id="heading" aria-live="polite">
-            {t(copy.get(result) ?? 'Tu pago está en revisión')}
-          </h2>
-          {receipt && (
-            <p className="receipt">
-              <strong>
-                {art.name} · {money(receipt.amount, en)} COP
-              </strong>
-              <br />
-              {t('Referencia')} <code>{receipt.reference}</code>
-            </p>
-          )}
-          <p>
-            {t(
-              pending
-                ? 'Conservamos tu intento. No vuelvas a pagar mientras lo verificamos.'
-                : result === 'APPROVED'
-                  ? 'Tu afiche quedó reservado. La entrega es de prueba.'
-                  : 'Liberamos tu reserva. Puedes consultar la disponibilidad en la tienda.',
-            )}
-          </p>
-          {result === 'PENDING' ? (
-            <button className="cta" disabled={step === 'sending' || checking} onClick={retry}>
-              {t(checking ? 'Consultando…' : 'Consultar estado')}
-            </button>
-          ) : (
-            <button className="cta" onClick={() => home()}>
-              {t('Volver a la tienda')}
-            </button>
-          )}
-        </Sheet>
+        <PaymentStatus name={art.name} onClosed={onClosed} home={home} />
       )}
     </>
+  )
+}
+function PaymentStatus({
+  name,
+  onClosed,
+  home,
+}: {
+  name: string
+  onClosed: () => void
+  home: () => void
+}) {
+  const { t, en } = useLocale()
+  const { step, key, receipt } = useSelector((s: StateView) => s.purchase)
+  const result = receipt?.status ?? 'PENDING'
+  const pending = result === 'PENDING' || result === 'REVIEW'
+  const { checking, retry } = usePaymentStatus(
+    step === 'status' && result === 'PENDING' ? key : undefined,
+    !!receipt,
+    onClosed,
+  )
+
+  return (
+    <Sheet step="status" close={result === 'PENDING' ? undefined : () => home()}>
+      <h2 tabIndex={-1} id="heading" aria-live="polite">
+        {t(copy.get(result) ?? 'Tu pago está en revisión')}
+      </h2>
+      {receipt && (
+        <p className="receipt">
+          <strong>
+            {name} · {money(receipt.amount, en)} COP
+          </strong>
+          <br />
+          {t('Referencia')} <code>{receipt.reference}</code>
+        </p>
+      )}
+      <p>
+        {t(
+          pending
+            ? 'Conservamos tu intento. No vuelvas a pagar mientras lo verificamos.'
+            : result === 'APPROVED'
+              ? 'Tu afiche quedó reservado. La entrega es de prueba.'
+              : 'Liberamos tu reserva. Puedes consultar la disponibilidad en la tienda.',
+        )}
+      </p>
+      {result === 'PENDING' ? (
+        <button className="cta" disabled={step === 'sending' || checking} onClick={retry}>
+          {t(checking ? 'Consultando…' : 'Consultar estado')}
+        </button>
+      ) : (
+        <button className="cta" onClick={() => home()}>
+          {t('Volver a la tienda')}
+        </button>
+      )}
+    </Sheet>
   )
 }
