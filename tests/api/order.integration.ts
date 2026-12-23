@@ -390,6 +390,23 @@ it.each(['before commit', 'after commit'])(
   },
 )
 
+it('recovers a confirmed refusal without charging again or releasing stock twice', async () => {
+  const key = randomUUID()
+  provider.charge.mockResolvedValueOnce({ ok: false, error: 'refused' })
+  const write = jest.spyOn(dbStore, 'save').mockRejectedValueOnce(Error('write interrupted'))
+  try {
+    const first = await service.pay(key, input)
+    expect(first).toMatchObject({ value: { status: 'ERROR' } })
+    expect(await service.pay(key, input)).toEqual(first)
+    expect(write).toHaveBeenCalledTimes(2)
+    expect(provider.charge).toHaveBeenCalledTimes(1)
+    expect(await stock()).toBe(1)
+    expect(await record(key, 'delivery')).toBeUndefined()
+  } finally {
+    write.mockRestore()
+  }
+})
+
 it('flags a sustained write outage without charging twice or releasing the unit', async () => {
   const key = randomUUID()
   const write = jest.spyOn(dbStore, 'save').mockRejectedValue(new Error('private detail'))
