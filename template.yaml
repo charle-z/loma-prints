@@ -18,6 +18,9 @@ Resources:
     Properties:
       BillingMode: PAY_PER_REQUEST
       TableClass: STANDARD
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+        RecoveryPeriodInDays: 1
       SSESpecification:
         SSEEnabled: true
       TimeToLiveSpecification:
@@ -37,10 +40,18 @@ Resources:
             - { AttributeName: queue, KeyType: HASH }
             - { AttributeName: due, KeyType: RANGE }
           Projection: { ProjectionType: KEYS_ONLY }
+  AccessLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/vendedlogs/apigateway/${AWS::StackName}-access'
+      RetentionInDays: 7
   Endpoint:
     Type: AWS::Serverless::HttpApi
     Properties:
       StageName: '$default'
+      AccessLogSettings:
+        DestinationArn: !GetAtt AccessLogs.Arn
+        Format: '{"event":"http","id":"$context.extendedRequestId","status":"$context.status","ms":"$context.responseLatency"}'
       DefaultRouteSettings:
         ThrottlingRateLimit: 5
         ThrottlingBurstLimit: 15

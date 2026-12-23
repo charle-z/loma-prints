@@ -110,11 +110,26 @@ it('closes only unused keys and refuses delayed submissions without touching inv
   expect(await record(k, 'customer')).toBeUndefined()
   expect(await record(k, 'payment')).toMatchObject({ closed: true, expires: expect.any(Number) })
 })
-it('accepts duplicate requests at most once even with plenty of stock', async () => {
+it('keeps duplicate confirmations open while the winner is charging', async () => {
   await reset(10)
   const k = randomUUID()
-  await Promise.all(Array.from({ length: 5 }, () => service.pay(k, input)))
+  provider.charge.mockImplementationOnce(async (o) => {
+    const duplicates = await Promise.all(Array.from({ length: 4 }, () => service.pay(k, input)))
+    for (const result of duplicates)
+      expect(result).toMatchObject({ value: { reference: o.reference, status: 'PENDING' } })
+    await http(app.getHttpServer())
+      .post('/api/transactions')
+      .set('Idempotency-Key', k)
+      .send({ ...input, quoted: input.quoted + 1 })
+      .expect(409, { code: 'REUSED' })
+    expect(await savedOrder(k)).toMatchObject({ checks: 0, status: 'PENDING' })
+    expect(await record(k, 'delivery')).toBeUndefined()
+    return payment(o)
+  })
+  expect(await service.pay(k, input)).toMatchObject({ value: { status: 'APPROVED' } })
   expect(provider.charge).toHaveBeenCalledTimes(1)
+  expect(provider.lookup).not.toHaveBeenCalled()
+  expect(await record(k, 'delivery')).toBeDefined()
   expect(await stock()).toBe(9)
 })
 it.each(['DECLINED', 'ERROR', 'VOIDED'] as const)(
@@ -157,8 +172,15 @@ it('recovers after closing the browser and tolerates a duplicate status update',
   await service.reconcile()
   expect(await dbStore.read(o.pk)).toMatchObject({ status: 'PENDING', checks: 2 })
   clock.mockReturnValue(Date.now() + 10000)
-  provider.lookup.mockResolvedValue(payment(o))
-  await Promise.all([service.refresh(o.pk), service.refresh(o.pk)])
+  provider.lookup
+    .mockImplementationOnce(async () => {
+      expect(await service.refresh(o.pk)).toMatchObject({ status: 'APPROVED' })
+      return payment(o, 'DECLINED')
+    })
+    .mockResolvedValueOnce(payment(o))
+  expect(await service.refresh(o.pk)).toMatchObject({ status: 'APPROVED', checks: 3 })
+  expect(provider.lookup.mock.calls).toEqual([[o.remote], [o.remote], [o.remote]])
+  expect(provider.charge).toHaveBeenCalledTimes(1)
   expect(await service.check(k)).toMatchObject({ value: { status: 'APPROVED' } })
   expect(await stock()).toBe(0)
   expect(await record(k, 'delivery')).toBeDefined()
@@ -211,3 +233,64 @@ it('conserves every unit after each prefix of a mixed event history', async () =
   }
   expect(provider.charge).toHaveBeenCalledTimes(history.length)
 })
+
+it('does not blindly charge after losing the reservation acknowledgement', async () => {
+  const key = randomUUID()
+  const reserve = dbStore.reserve.bind(dbStore)
+  const write = jest.spyOn(dbStore, 'reserve').mockImplementationOnce(async (...args) => {
+    await reserve(...args)
+    throw Error('reservation interrupted')
+  })
+  try {
+    await expect(service.pay(key, input)).rejects.toThrow('reservation interrupted')
+  } finally {
+    write.mockRestore()
+  }
+  const restarted = new CheckoutService(new Inventory(), provider)
+  const clock = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 31000)
+  try {
+    expect(await restarted.pay(key, input)).toMatchObject({ value: { status: 'PENDING' } })
+    expect(await restarted.check(key)).toMatchObject({ value: { status: 'REVIEW' } })
+    expect(provider.charge).not.toHaveBeenCalled()
+    expect(provider.lookup).not.toHaveBeenCalled()
+    expect(await record(key, 'delivery')).toBeUndefined()
+    expect(await stock()).toBe(0)
+  } finally {
+    clock.mockRestore()
+  }
+})
+
+it.each(['before commit', 'after commit'])(
+  'recovers an approved charge when the database response is lost %s',
+  async (phase) => {
+    const key = randomUUID()
+    const save = dbStore.save.bind(dbStore)
+    const write = jest.spyOn(dbStore, 'save').mockImplementationOnce(async (o, n) => {
+      expect(n.status).toBe('APPROVED')
+      if (phase === 'after commit') await save(o, n)
+      throw Error('write interrupted')
+    })
+    try {
+      await expect(service.pay(key, input)).rejects.toThrow('write interrupted')
+    } finally {
+      write.mockRestore()
+    }
+    const booked = await savedOrder(key)
+    const restarted = new CheckoutService(new Inventory(), provider)
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 31000)
+    try {
+      const committed = phase === 'after commit'
+      const receipt = await restarted.check(key)
+      expect(receipt).toMatchObject({
+        value: { reference: booked.reference, status: committed ? 'APPROVED' : 'REVIEW' },
+      })
+      expect(await restarted.pay(key, input)).toEqual(receipt)
+      expect(provider.charge).toHaveBeenCalledTimes(1)
+      expect(provider.lookup).not.toHaveBeenCalled()
+      expect(await stock()).toBe(0)
+      expect(!!(await record(key, 'delivery'))).toBe(committed)
+    } finally {
+      clock.mockRestore()
+    }
+  },
+)

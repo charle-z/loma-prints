@@ -1,3 +1,4 @@
+import * as fc from 'fast-check'
 import { randomUUID } from 'node:crypto'
 import { CheckoutService, Order, Payment, Store, Payments } from '../../api/checkout'
 
@@ -61,4 +62,122 @@ it('propagates failure without reserving or charging in the failure branch', asy
   expect(await service.pay(randomUUID(), {})).toMatchObject({ error: 'INVALID' })
   expect(store.reserve).not.toHaveBeenCalled()
   expect(payments.charge).not.toHaveBeenCalled()
+})
+
+it('reconciles the rest of a batch when a read fails and logs only totals', async () => {
+  const { service, store, payments } = fixture(seed, approved)
+  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+  const info = jest.spyOn(console, 'info').mockImplementation(() => {})
+  try {
+    store.due = async () => ['failed-read', 'next']
+    store.read = async (pk) => {
+      if (pk === 'failed-read') throw Error('internal detail')
+      return seed
+    }
+    await service.reconcile()
+    expect(payments.lookup).toHaveBeenCalledTimes(1)
+    expect(store.save).toHaveBeenCalledWith(seed, expect.objectContaining({ status: 'APPROVED' }))
+    expect(warn).toHaveBeenCalledWith(
+      JSON.stringify({ event: 'reconcile', selected: 2, failed: 1 }),
+    )
+  } finally {
+    warn.mockRestore()
+    info.mockRestore()
+  }
+})
+it('distinguishes missing and closed attempts without querying the gateway', async () => {
+  const { service, store, payments } = fixture(seed, null)
+  store.read = async () => undefined
+  expect(await service.check(randomUUID())).toEqual({ ok: false, error: 'MISSING' })
+  store.read = async () => 'CLOSED'
+  expect(await service.check(randomUUID())).toEqual({ ok: false, error: 'CLOSED' })
+  expect(payments.lookup).not.toHaveBeenCalled()
+  expect(store.save).not.toHaveBeenCalled()
+})
+it('accepts a definitive answer on the last scheduled check', async () => {
+  const { service } = fixture({ ...seed, checks: 16 }, approved)
+  const log = jest.spyOn(console, 'info').mockImplementation(() => {})
+  try {
+    expect(await service.refresh(seed.pk)).toMatchObject({
+      status: 'APPROVED',
+      checks: 17,
+      due: undefined,
+    })
+  } finally {
+    log.mockRestore()
+  }
+})
+it('checks the due time, preserves the remote id on timeout and bounds retries', async () => {
+  const clock = jest.spyOn(Date, 'now').mockReturnValue(1000)
+  const info = jest.spyOn(console, 'info').mockImplementation(() => {})
+  try {
+    const { service, store, payments } = fixture({ ...seed, due: 1001 }, null)
+    await service.refresh(seed.pk)
+    expect(payments.lookup).not.toHaveBeenCalled()
+    for (const [checks, status, delay] of [
+      [0, 'PENDING', 2000],
+      [1, 'PENDING', 4000],
+      [15, 'PENDING', 60000],
+      [16, 'REVIEW', undefined],
+    ] as const) {
+      store.read = async () => ({ ...seed, checks, due: 1000 })
+      expect(await service.refresh(seed.pk)).toMatchObject({
+        status,
+        remote: seed.remote,
+        checks: checks + 1,
+        due: delay ? 1000 + delay : undefined,
+      })
+    }
+  } finally {
+    clock.mockRestore()
+    info.mockRestore()
+  }
+})
+it('keeps the first definitive result through delayed, missing and repeated observations', async () => {
+  const answers = fc.array(
+    fc.constantFrom('PENDING', 'APPROVED', 'DECLINED', 'ERROR', 'VOIDED', 'timeout', 'mismatch'),
+    { minLength: 1, maxLength: 30 },
+  )
+  const log = jest.spyOn(console, 'info').mockImplementation(() => {})
+  try {
+    await fc.assert(
+      fc.asyncProperty(answers, async (sequence) => {
+        let current = seed
+        const { service, store, payments } = fixture(seed, null)
+        store.read = async () => current
+        let expected: Order['status'] = 'PENDING'
+        let writes = 0
+        for (const reply of sequence) {
+          if (expected === 'PENDING') {
+            writes++
+            if (
+              reply === 'mismatch' ||
+              ((reply === 'PENDING' || reply === 'timeout') && writes === 16)
+            )
+              expected = 'REVIEW'
+            else if (reply !== 'timeout') expected = reply
+          }
+          payments.lookup = async () =>
+            reply === 'timeout'
+              ? null
+              : reply === 'mismatch'
+                ? { ...approved, id: 'different' }
+                : { ...approved, status: reply }
+          const result = await service.refresh(seed.pk)
+          if (!result || result === 'CLOSED') throw Error('Lost a reserved payment')
+          expect(result).toMatchObject({
+            status: expected,
+            checks: writes + 1,
+            remote: seed.remote,
+          })
+          current = { ...result, due: 1 }
+        }
+        expect(store.save).toHaveBeenCalledTimes(writes)
+        expect(payments.charge).not.toHaveBeenCalled()
+      }),
+      { seed: 42736, numRuns: 250 },
+    )
+  } finally {
+    log.mockRestore()
+  }
 })
