@@ -88,7 +88,11 @@ it('reconciles the rest of a batch when a read fails and logs only totals', asyn
     }
     await service.reconcile()
     expect(payments.lookup).toHaveBeenCalledTimes(1)
-    expect(store.save).toHaveBeenCalledWith(seed, expect.objectContaining({ status: 'APPROVED' }))
+    expect(store.save).toHaveBeenCalledWith(
+      seed,
+      expect.objectContaining({ status: 'APPROVED' }),
+      'assign',
+    )
     expect(store.defer).toHaveBeenCalledWith('failed-read', 1)
     expect(warn).toHaveBeenCalledWith(
       JSON.stringify({
