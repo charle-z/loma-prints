@@ -91,8 +91,8 @@ const english = new Map<string, string>([
     'Check the city. Enter at least two characters.',
   ],
   [
-    'Escribe solo la dirección de entrega, sin teléfono ni datos de tarjeta. Usa al menos dos caracteres.',
-    'Enter only the shipping address, without phone or card numbers. Use at least two characters.',
+    'Escribe al menos dos caracteres. Omite el teléfono y los datos de tarjeta. Si incluyes el código postal, sepáralo con una coma.',
+    'Enter at least two characters. Leave out phone and card numbers. Put a comma before the postal code if you include it.',
   ],
   [
     'No se pudo conectar con la pasarela. No se creó ningún pedido. Verifica tu conexión y vuelve a ingresar la tarjeta de prueba.',
