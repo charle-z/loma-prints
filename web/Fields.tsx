@@ -27,7 +27,7 @@ const shippingErrors = {
   name: 'Revisa el nombre. Escribe al menos dos caracteres.',
   city: 'Revisa la ciudad. Escribe al menos dos caracteres.',
   address:
-    'Escribe solo la dirección de entrega, sin teléfono ni datos de tarjeta. Usa al menos dos caracteres.',
+    'Escribe al menos dos caracteres. Omite el teléfono y los datos de tarjeta. Si incluyes el código postal, sepáralo con una coma.',
 }
 type Props = {
   product: Product
@@ -203,6 +203,7 @@ export function Fields({ product, gateway, review, expired }: Props) {
               autoComplete="off"
               inputMode="numeric"
               onChange={(e) => {
+                if (e.target.selectionStart !== e.target.value.length) return
                 e.target.value = e.target.value
                   .replace(/^(\d)\//, '0$1/')
                   .replace(/\D/g, '')

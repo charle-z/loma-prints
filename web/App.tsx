@@ -165,6 +165,22 @@ function useCatalog() {
   }, [version])
   return { data, failed, refresh }
 }
+function useExpiry(until: number | undefined, expired: () => boolean) {
+  useEffect(() => {
+    if (!until) return
+    const timer = window.setTimeout(expired, Math.max(0, until - Date.now()))
+    window.addEventListener('pageshow', expired)
+    window.addEventListener('focus', expired)
+    document.addEventListener('visibilitychange', expired)
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('pageshow', expired)
+      window.removeEventListener('focus', expired)
+      document.removeEventListener('visibilitychange', expired)
+    }
+  }, [until, expired])
+}
+
 function Shop() {
   const { t, en } = useLocale()
   const dispatch = useDispatch()
@@ -186,19 +202,7 @@ function Shop() {
     setError('El tiempo para revisar la compra venció. Vuelve a ingresar tus datos.')
     return true
   }, [until, dispatch, item])
-  useEffect(() => {
-    if (!until) return
-    const timer = window.setTimeout(expired, Math.max(0, until - Date.now()))
-    window.addEventListener('pageshow', expired)
-    window.addEventListener('focus', expired)
-    document.addEventListener('visibilitychange', expired)
-    return () => {
-      window.clearTimeout(timer)
-      window.removeEventListener('pageshow', expired)
-      window.removeEventListener('focus', expired)
-      document.removeEventListener('visibilitychange', expired)
-    }
-  }, [until, expired])
+  useExpiry(until, expired)
   const onClosed = useCallback(() => {
     lock.current = false
     dispatch(choose(item))

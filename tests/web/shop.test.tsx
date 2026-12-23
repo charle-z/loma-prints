@@ -194,7 +194,7 @@ it('never preserves a card accidentally entered as an address', async () => {
   expect(draft()).toMatchObject({ city: 'Cali', name: 'Carlos Prueba', email: 'qa@example.org' })
   expect(draft()).not.toHaveProperty('address')
   await click('Revisar compra')
-  expect(await screen.findByRole('alert')).toHaveTextContent('entrega')
+  expect(await screen.findByRole('alert')).toHaveTextContent('datos de tarjeta')
   expect(gateway).not.toHaveBeenCalled()
 })
 it('validates, edits and exits a review', async () => {

@@ -153,6 +153,13 @@ for (const [scenario, number, outcome] of [
     }
     if (scenario !== 'approval') await fill('card', number)
     await fill('date', '1233')
+    if (scenario === 'approval') {
+      const date = page.locator('[name=date]')
+      await date.evaluate((el) => el.setSelectionRange(2, 2))
+      await date.press('Backspace')
+      await date.press('1')
+      await expect(date).toHaveValue('11/33')
+    }
     await fill('cvc', '123')
     await expect(dialog.getByText('VISA', { exact: true })).toBeVisible()
     await fill('holder', 'Prueba Demo')
