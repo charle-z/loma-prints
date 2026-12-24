@@ -205,11 +205,25 @@ it('signs requests, bounds failures, and never automatically retries a charge', 
     )
     .mockResolvedValueOnce(new Response('', { status: 503 }))
     .mockRejectedValueOnce(Error('offline'))
-  expect(await gateway.charge(o, input)).toEqual(payment(o))
-  expect(JSON.parse(String(send.mock.calls[0][1]?.body)).signature).toBe(
-    hashed('r500COP' + keys.integrity),
-  )
+  expect(await gateway.charge(o, { ...input, installments: 3 })).toEqual(payment(o))
+  const endpoint = 'https://sandbox.invalid/v1/transactions'
+  const headers = { Authorization: 'Bearer ' + keys.secret, 'Content-Type': 'application/json' }
+  const [url, request] = send.mock.calls[0]
+  expect(url).toBe(endpoint)
+  expect(request).toMatchObject({ method: 'POST', headers })
+  expect(JSON.parse(String(request?.body))).toEqual({
+    reference: o.reference,
+    amount_in_cents: o.amount,
+    currency: 'COP',
+    signature: hashed('r500COP' + keys.integrity),
+    acceptance_token: input.acceptance,
+    accept_personal_auth: input.personal,
+    customer_email: input.customer.email,
+    payment_method: { type: 'CARD', token: input.token, installments: 3 },
+  })
   expect(await gateway.lookup('abc')).toEqual({ ok: false, error: 'unconfirmed' })
+  expect(send.mock.calls[1]).toMatchObject([endpoint + '/abc', { method: 'GET', headers }])
+  expect(send.mock.calls[1][1]?.body).toBeUndefined()
   expect(await gateway.charge(o, input)).toEqual({ ok: false, error: 'transport' })
   expect(send).toHaveBeenCalledTimes(3)
   const transport = Object.assign(new TypeError('offline'), {
