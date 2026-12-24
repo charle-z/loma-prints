@@ -50,6 +50,28 @@ const conditionFailed = (e: unknown) =>
   e instanceof Error && e.name === 'ConditionalCheckFailedException'
 const retentionSeconds = 86400 * 7
 const ttl = () => Math.floor(Date.now() / 1000) + retentionSeconds
+
+function paymentGuard(previous: Order, effect: StockEffect) {
+  const unchanged = '#s=:expected AND checks=:before'
+  if (previous.status === 'REVIEW') {
+    return {
+      condition: `${unchanged} AND #r=:remote AND pollLimitReached=:yes`,
+      values: { ':expected': 'REVIEW', ':yes': true },
+    }
+  }
+
+  const pending = { ':expected': 'PENDING' }
+  if (!previous.remote || effect === 'hold') return { condition: unchanged, values: pending }
+
+  // A final reply may arrive after a concurrent poll for the same payment.
+  const samePaymentAfterPoll = '#r=:remote AND checks=:after'
+  const stillOpen = '#s=:expected OR (#s=:review AND pollLimitReached=:yes)'
+  return {
+    condition: `(${unchanged}) OR (${samePaymentAfterPoll} AND (${stillOpen}))`,
+    values: { ...pending, ':review': 'REVIEW', ':yes': true },
+  }
+}
+
 export class Inventory implements Store {
   async catalog() {
     const { Items = [] } = await db.send(
@@ -203,22 +225,15 @@ export class Inventory implements Store {
     }
   }
   async save(previous: Order, next: Order, effect: StockEffect) {
-    const terminal = next.status !== 'PENDING'
-    // A final reply already in flight may overtake the last poll, never a manual hold or final decision.
-    const recheck = previous.status === 'REVIEW'
-    const canSettle = !recheck && previous.remote && effect !== 'hold'
-    const condition = recheck
-      ? '#s=:p AND checks=:old AND #r=:remote AND pollLimitReached=:yes'
-      : '#s=:p AND checks=:old'
+    const stopPolling = next.status !== 'PENDING'
+    const guard = paymentGuard(previous, effect)
     const values = {
+      ...guard.values,
       ':status': next.status,
-      ':c': next.checks,
-      ':old': previous.checks,
-      ':p': recheck ? 'REVIEW' : 'PENDING',
+      ':before': previous.checks,
+      ':after': next.checks,
       ':remote': next.remote ?? null,
       ':limit': next.pollLimitReached ?? false,
-      ...(canSettle ? { ':review': 'REVIEW' } : {}),
-      ...(canSettle || recheck ? { ':yes': true } : {}),
       ':due': next.due,
       ':now': Date.now(),
     }
@@ -231,15 +246,13 @@ export class Inventory implements Store {
                 TableName,
                 Key: row(previous.attemptId),
                 UpdateExpression:
-                  'SET #s=:status, checks=:c, #r=:remote, modified=:now, pollLimitReached=:limit' +
-                  (terminal ? ' REMOVE #q, due' : ', due=:due'),
-                ConditionExpression: canSettle
-                  ? `(${condition}) OR (#r=:remote AND checks=:c AND (#s=:p OR (#s=:review AND pollLimitReached=:yes)))`
-                  : condition,
+                  'SET #s=:status, checks=:after, #r=:remote, modified=:now, pollLimitReached=:limit' +
+                  (stopPolling ? ' REMOVE #q, due' : ', due=:due'),
+                ConditionExpression: guard.condition,
                 ExpressionAttributeNames: {
                   '#s': 'status',
                   '#r': 'remote',
-                  ...(terminal ? { '#q': 'queue' } : {}),
+                  ...(stopPolling ? { '#q': 'queue' } : {}),
                 },
                 ExpressionAttributeValues: values,
               },
