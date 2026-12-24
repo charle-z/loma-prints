@@ -67,6 +67,7 @@ function Shop() {
   const [preview, setPreview] = useState<string>()
   const [checkingReview, setCheckingReview] = useState(false)
   const art = posters.find((poster) => poster.id === (preview ?? item)) ?? posters[0]
+  const paymentArt = posters.find((poster) => poster.id === receipt?.product) ?? art
   const product = data?.products.find((item) => item.id === art.id)
   useEffect(() => {
     if (product?.stock === 0 && (step === 'form' || step === 'summary')) dispatch(choose(item))
@@ -156,7 +157,7 @@ function Shop() {
         {preview ? (
           <>
             <button className="cta" disabled={checkingReview} onClick={viewStatus}>
-              {t(checkingReview ? 'checking' : 'viewStatus')}
+              {t(checkingReview ? 'checking' : 'viewStatus')} · {paymentArt.name}
             </button>
             <p className="note">
               {t('REVIEW')} · {receipt?.reference}
@@ -217,7 +218,7 @@ function Shop() {
         </Sheet>
       )}
       {!preview && (step === 'status' || step === 'sending') && (
-        <PaymentStatus name={art.name} onClosed={onClosed} home={home} />
+        <PaymentStatus name={paymentArt.name} onClosed={onClosed} home={home} />
       )}
     </>
   )

@@ -7,6 +7,10 @@ const policy = {
   acceptance_token: 'acceptance-demo-fixture',
   permalink: 'https://example.org/terms',
 }
+const privacy = {
+  acceptance_token: 'personal-demo-fixture',
+  permalink: 'https://example.org/privacy',
+}
 const mobile = async (page) =>
   expect(
     await page.evaluate(
@@ -40,7 +44,7 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/tokenization-key', (route) => route.fulfill({ json: { pem } }))
   await page.route(origin + '/merchants/demo', (route) =>
     route.fulfill({
-      json: { data: { presigned_acceptance: policy, presigned_personal_data_auth: policy } },
+      json: { data: { presigned_acceptance: policy, presigned_personal_data_auth: privacy } },
     }),
   )
   await page.goto('/')
@@ -267,7 +271,12 @@ for (const [scenario, number, outcome] of [
     await mobile(page)
     const sent = page.waitForRequest((r) => new URL(r.url()).pathname === '/api/transactions')
     await page.getByRole('button', { name: /Pagar \$/ }).click()
-    expect((await sent).postData()).not.toMatch(
+    const request = await sent
+    expect(request.postDataJSON()).toMatchObject({
+      acceptance: policy.acceptance_token,
+      personal: privacy.acceptance_token,
+    })
+    expect(request.postData()).not.toMatch(
       /card_holder|exp_month|exp_year|"number"|"cvc"|424242|411111|555555|378282|305693/,
     )
     if (lost) {
@@ -287,6 +296,7 @@ for (const [scenario, number, outcome] of [
       await page.reload()
     }
     await expect(page.getByText(outcome)).toBeVisible({ timeout: 12000 })
+    if (outcome === 'Pago aprobado') await expect(dialog).toContainText('asignamos la entrega')
     if (browserName === 'chromium' && !pending)
       await page.screenshot({ path: '.local/result-' + number.slice(-4) + '.png' })
     if (scenario === 'approval') await a11y(page)

@@ -47,11 +47,11 @@ export const english = {
   edit: 'Edit details',
   reference: 'Reference',
   manualReview:
-    'Save your reference and check again in a minute. If the status stays the same, the payment needs a manual check. Please don’t pay again.',
+    'Keep your reference and don’t pay again. If the status doesn’t change, the payment needs a manual review.',
   waiting: 'We saved your payment attempt. Please don’t pay again while we check it.',
-  reserved: 'Your print is reserved. This is a simulated delivery.',
+  assigned: 'Your print has been assigned for delivery. This is a test order.',
   released: 'We released your reservation. Check the shop for current availability.',
-  viewStatus: 'View payment status',
+  viewStatus: 'View payment',
   statusUnavailable:
     'We couldn’t refresh your payment status. Please check back later. Don’t pay again.',
   checking: 'Checking…',
