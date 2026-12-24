@@ -143,7 +143,7 @@ export function PaymentStatus({
       : result === 'PENDING'
         ? 'waiting'
         : result === 'APPROVED'
-          ? 'reserved'
+          ? 'assigned'
           : 'released'
   const { checking, unavailable, retry } = usePaymentStatus(
     step === 'status' && result === 'PENDING' ? key : undefined,

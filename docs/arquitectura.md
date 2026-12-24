@@ -75,7 +75,7 @@ El borrado diferido de los datos temporales no libera inventario. Cada cambio mo
 
 Si dos consultas coinciden en el último intento, una puede seguir viendo el pago pendiente mientras la otra ya tiene la aprobación o el rechazo. La primera deja el pedido en revisión con la marca `pollLimitReached`. La segunda puede resolverlo si corresponde al mismo pago y a esa versión. Una discrepancia en el importe o en la identidad del pago exige revisión manual. Ninguna consulta puede cambiar un resultado definitivo.
 
-Cuando se agotan las consultas automáticas, **Ver estado del pago** permite volver a consultar el mismo identificador externo una vez por minuto. DynamoDB concede el turno a una sola petición. Si hay una discrepancia, falta el identificador o queda menos de un minuto antes del vencimiento de los datos de entrega, el caso queda para revisión manual.
+Cuando se agotan las consultas automáticas, **Ver pago** muestra el nombre del afiche original y permite volver a consultar el mismo identificador externo una vez por minuto. DynamoDB concede el turno a una sola petición. Si hay una discrepancia, falta el identificador o queda menos de un minuto antes del vencimiento de los datos de entrega, el caso queda para revisión manual.
 
 Cada cinco minutos se leen hasta diez pedidos vencidos, del más antiguo al más reciente. Se procesan en serie. Cuando a Lambda le quedan menos de ocho segundos, se dejan los siguientes para otro ciclo. La consulta a la pasarela puede tardar hasta 4,5 segundos y hay que guardar la respuesta.
 
